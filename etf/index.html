@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>액티브 ETF 모니터</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* layout: sticky market switch + section jump bar on top, then six stacked panels (summary first, raw holdings last) */
+:root{
+  --bg:#f3f4f1; --panel:#ffffff; --ink:#16201c; --muted:#66706b; --line:#dfe3de; --soft:#eef0ec;
+  --accent:#0e6b5a; --accent-ink:#ffffff;
+  --up:#d2362f; --down:#1d5fd1;
+  --s1:#0e6b5a; --s2:#c2571a; --s3:#5b4bc4; --s4:#b8892a; --s5:#c23a7a; --s6:#2b86c5; --s7:#6b6f6c;
+  --sans:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#101513; --panel:#181f1c; --ink:#e7ece8; --muted:#95a09a; --line:#2a332f; --soft:#1f2723;
+    --accent:#4fc3a9; --accent-ink:#06211b;
+    --up:#ff6f66; --down:#6aa2ff;
+    --s1:#4fc3a9; --s2:#f0935a; --s3:#a497ff; --s4:#e2b955; --s5:#f078ac; --s6:#69b8ee; --s7:#a3aaa6;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#101513; --panel:#181f1c; --ink:#e7ece8; --muted:#95a09a; --line:#2a332f; --soft:#1f2723;
+  --accent:#4fc3a9; --accent-ink:#06211b;
+  --up:#ff6f66; --down:#6aa2ff;
+  --s1:#4fc3a9; --s2:#f0935a; --s3:#a497ff; --s4:#e2b955; --s5:#f078ac; --s6:#69b8ee; --s7:#a3aaa6;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px 56px}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.top-in{max-width:1080px;margin:0 auto;padding:12px 16px 10px;display:flex;flex-direction:column;gap:10px}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px}
+h1{font-size:19px;font-weight:700;margin:0;letter-spacing:-.01em}
+.stamp{color:var(--muted);font-size:12.5px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;padding:6px 14px;font-weight:500;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.seg.big button{padding:8px 20px;font-size:15px}
+.jump{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.jump button{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px;font-size:12.5px;color:var(--muted)}
+.jump button:hover{color:var(--ink);border-color:var(--muted)}
+#q{flex:1;min-width:180px;max-width:320px;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+section.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-top:16px;padding:16px 16px 14px;scroll-margin-top:150px}
+.ph{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:12px}
+h2{font-size:16px;font-weight:700;margin:0;text-wrap:balance}
+.sub{color:var(--muted);font-size:12.5px}
+.note{color:var(--muted);font-size:12px;margin:10px 0 0;max-width:75ch}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12.5px;color:var(--muted)}
+.chip[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);font-weight:600;background:var(--soft)}
+.chip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.tag{display:inline-block;border-radius:4px;padding:0 6px;font-size:12px;font-weight:600;border:1px solid currentColor}
+.tag.in{color:var(--up)} .tag.out{color:var(--down)}
+.multi{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+.multi span.m{background:var(--soft);border-radius:6px;padding:2px 8px;font-size:12.5px}
+.tw{overflow-x:auto}
+.scroll{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:12px;background:var(--panel);position:sticky;top:0}
+td.r,th.r{text-align:right}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--soft)}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--muted)}
+.bar{display:inline-block;height:6px;border-radius:3px;background:var(--accent);vertical-align:middle;margin-right:8px;opacity:.75}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.grid2>*{min-width:0}
+@media (max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);min-width:150px;display:none;z-index:2}
+.tip b{display:block;margin-bottom:4px}
+.tip div{display:flex;justify-content:space-between;gap:14px}
+.rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.rank li{display:flex;justify-content:space-between;gap:10px;padding:6px 8px;border-radius:6px}
+.rank li:nth-child(odd){background:var(--soft)}
+.empty{color:var(--muted);padding:18px 10px;text-align:center}
+footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:75ch}
+footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div class="brand">
+      <h1>액티브 ETF 모니터</h1>
+      <span class="stamp" id="stamp">불러오는 중</span>
+    </div>
+    <div class="row">
+      <div class="seg big" id="tabs" role="group" aria-label="시장 선택">
+        <button type="button" data-tab="kosdaq" aria-pressed="true">코스닥 액티브</button>
+        <button type="button" data-tab="kospi" aria-pressed="false">코스피 액티브</button>
+      </div>
+      <input id="q" type="search" placeholder="종목 검색 (예: 심텍)" aria-label="종목 검색" autocomplete="off">
+    </div>
+    <nav class="jump" aria-label="섹션 이동">
+      <button type="button" data-go="p-recent">최근 1주 편입·편출</button>
+      <button type="button" data-go="p-ret">수익률 추이</button>
+      <button type="button" data-go="p-wt">비중 추이</button>
+      <button type="button" data-go="p-etf">ETF별 수익률</button>
+      <button type="button" data-go="p-common">등락 상위·중복 편입</button>
+      <button type="button" data-go="p-hold">구성종목</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel" id="p-search" hidden>
+    <div class="ph"><h2>검색 결과</h2><span class="sub" id="search-sub"></span></div>
+    <div class="tw scroll" id="search-body"></div>
+  </section>
+
+  <section class="panel" id="p-recent">
+    <div class="ph"><h2>최근 1주 편입·편출</h2><span class="sub" id="recent-sub"></span></div>
+    <div class="seg" id="recent-filter" role="group" aria-label="구분">
+      <button type="button" data-v="all" aria-pressed="true">전체</button>
+      <button type="button" data-v="편입" aria-pressed="false">편입</button>
+      <button type="button" data-v="편출" aria-pressed="false">편출</button>
+    </div>
+    <div class="multi" id="recent-multi"></div>
+    <div class="tw scroll" id="recent-body"></div>
+    <p class="note">운용사가 공개한 구성종목을 전 영업일과 비교한 결과입니다. 비중은 편입 첫날 또는 편출 직전 값입니다. 기록 기간은 ETF마다 다르며 비중 추이 섹션의 일수로 확인할 수 있습니다.</p>
+  </section>
+
+  <section class="panel" id="p-ret">
+    <div class="ph"><h2>수익률 추이</h2><span class="sub" id="ret-sub"></span></div>
+    <div class="seg" id="ret-period" role="group" aria-label="기간">
+      <button type="button" data-v="1m" aria-pressed="false">1개월</button>
+      <button type="button" data-v="3m" aria-pressed="true">3개월</button>
+      <button type="button" data-v="all" aria-pressed="false">전체</button>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="chart" id="ret-chart"></div>
+      <div><div class="sub" style="margin-bottom:6px">기간 수익률</div><ul class="rank" id="ret-rank"></ul></div>
+    </div>
+    <p class="note">기준일 종가를 0%로 놓고 계산했습니다. 기준일 이후 상장한 ETF는 상장 첫 거래일 종가가 기준입니다.</p>
+  </section>
+
+  <section class="panel" id="p-wt">
+    <div class="ph"><h2>비중 추이와 편입·편출</h2><span class="sub" id="wt-sub"></span></div>
+    <div class="chips" id="wt-etf" role="group" aria-label="ETF 선택"></div>
+    <div class="chips" id="wt-stocks" style="margin-top:10px" role="group" aria-label="종목 선택"></div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="chart" id="wt-chart"></div>
+      <div>
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <span class="sub" id="wt-chg-sub"></span>
+          <div class="seg" id="wt-filter" role="group" aria-label="구분">
+            <button type="button" data-v="all" aria-pressed="true">전체</button>
+            <button type="button" data-v="편입" aria-pressed="false">편입</button>
+            <button type="button" data-v="편출" aria-pressed="false">편출</button>
+          </div>
+        </div>
+        <div class="scroll" id="wt-chg" style="max-height:320px"></div>
+      </div>
+    </div>
+    <p class="note">종목 칩을 눌러 차트에 넣거나 뺄 수 있습니다. 기본으로 최근 비중 상위 7종목을 표시하고, 한 번에 7종목까지 볼 수 있습니다.</p>
+  </section>
+
+  <section class="panel" id="p-etf">
+    <div class="ph"><h2>ETF별 수익률</h2><span class="sub">시가총액 단위 억원</span></div>
+    <div class="tw" id="etf-body"></div>
+  </section>
+
+  <section class="panel" id="p-common">
+    <div class="ph"><h2>등락 상위·중복 편입</h2><span class="sub" id="common-sub"></span></div>
+    <div class="grid2">
+      <div>
+        <div class="sub" style="margin-bottom:6px">중복 편입 (2개 이상 ETF가 보유)</div>
+        <div class="scroll" id="common-body"></div>
+      </div>
+      <div>
+        <div class="sub" style="margin-bottom:6px">구성종목 등락 상위</div>
+        <div id="movers-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-hold">
+    <div class="ph"><h2>구성종목</h2><span class="sub" id="hold-sub"></span></div>
+    <div class="chips" id="hold-etf" role="group" aria-label="ETF 선택"></div>
+    <div class="tw scroll" id="hold-body" style="margin-top:12px;max-height:560px"></div>
+  </section>
+
+  <footer>
+    <p id="foot"></p>
+    <p>평일 오전 8시경과 오후 6시 30분경 자동으로 수집해 갱신합니다. 구성종목·비중·시세는 와이즈리포트 ETF 페이지, 종목코드는 KRX KIND 상장법인목록에서 가져옵니다.</p>
+  </footer>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
