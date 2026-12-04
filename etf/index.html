@@ -110,6 +110,7 @@ footer a{color:var(--accent)}
     </div>
     <nav class="jump" aria-label="섹션 이동">
       <button type="button" data-go="p-watch">관심 종목</button>
+      <button type="button" data-go="p-diff">전일 대비 변동</button>
       <button type="button" data-go="p-recent">최근 1주 편입·편출</button>
       <button type="button" data-go="p-ret">수익률 추이</button>
       <button type="button" data-go="p-wt">비중 추이</button>
@@ -130,6 +131,20 @@ footer a{color:var(--accent)}
     <div class="ph"><h2>관심 종목 비중 변동</h2><span class="sub" id="watch-sub"></span></div>
     <div class="tw" id="watch-body"></div>
     <p class="note">국내 주식형 ETF 전체(액티브·패시브 포함)의 구성종목에서 관심 종목을 찾아, 전 영업일 대비 비중 변동을 보여줍니다. 매일 오전 수집 때 전일자 구성종목으로 갱신합니다.</p>
+  </section>
+
+  <section class="panel" id="p-diff">
+    <div class="ph"><h2>전일 대비 구성종목 변동</h2><span class="sub" id="diff-sub"></span></div>
+    <div class="chips" id="diff-etf" role="group" aria-label="ETF 선택"></div>
+    <div class="row" style="justify-content:space-between;margin:10px 0 8px">
+      <span class="sub" id="diff-sum"></span>
+      <div class="seg" id="diff-filter" role="group" aria-label="표시 범위">
+        <button type="button" data-v="chg" aria-pressed="true">변동 종목만</button>
+        <button type="button" data-v="all" aria-pressed="false">전체</button>
+      </div>
+    </div>
+    <div class="tw scroll" id="diff-body" style="max-height:520px"></div>
+    <p class="note">좌수는 ETF 설정단위(1CU)당 보유 주식 수입니다. 좌수가 늘면 운용역이 그 종목을 더 담은 것이고, 좌수는 그대로인데 비중만 움직였으면 주가 변동 때문입니다. 비교 기준일은 표 위에 적힌 날짜입니다.</p>
   </section>
 
   <section class="panel" id="p-recent">

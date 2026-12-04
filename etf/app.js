@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-var D={}, S={tab:"kosdaq", rc:"all", period:"3m", wEtf:0, wSel:null, wKind:"all", hEtf:0, q:""};
+var D={}, S={dEtf:0, dAll:false, tab:"kosdaq", rc:"all", period:"3m", wEtf:0, wSel:null, wKind:"all", hEtf:0, q:""};
 var COLORS=["--s1","--s2","--s3","--s4","--s5","--s6","--s7"];
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
@@ -151,6 +151,39 @@ function renderSearch(){
   $("search-body").innerHTML=rows.length?('<table><thead><tr><th>종목</th>'+t.etfs.map(function(e){return '<th class="r">'+esc(e.short)+'</th>';}).join("")+'</tr></thead><tbody>'+rows.slice(0,60).map(function(r){return '<tr><td><b>'+esc(r.n)+'</b> <span class="sub num">'+esc(r.c||"")+'</span></td>'+t.etfs.map(function(e,ei){return '<td class="r">'+(r.w[ei]!==undefined?wt(r.w[ei]):'<span class="flat">–</span>')+'</td>';}).join("")+'</tr>';}).join("")+'</tbody></table>'):'<div class="empty">이 시장의 액티브 ETF 구성종목에 없는 종목입니다.</div>';
 }
 
+/* ---------- day-over-day holdings diff per ETF (shares per CU + weight) ---------- */
+function nfmt(v){ return Number(v).toLocaleString("ko-KR",{maximumFractionDigits:2}); }
+function renderDiff(){
+  var t=cur(); if(!$("diff-body")) return; if(S.dEtf>=t.etfs.length) S.dEtf=0; var e=t.etfs[S.dEtf];
+  $("diff-etf").innerHTML=t.etfs.map(function(x,i){return '<button type="button" class="chip" data-i="'+i+'" aria-pressed="'+(i===S.dEtf)+'">'+esc(x.short)+'</button>';}).join("");
+  setPressed($("diff-filter"),"data-v",S.dAll?"all":"chg");
+  if(!e.prev||!e.prev.h){ $("diff-sub").textContent=e.name; $("diff-sum").textContent=""; $("diff-body").innerHTML='<div class="empty">비교할 전일 구성종목 기록이 아직 없습니다. 다음 기준일 수집부터 표시됩니다.</div>'; return; }
+  var pm={}, seen={}, rows=[], cnt={in:0,out:0,up:0,dn:0};
+  e.prev.h.forEach(function(x){pm[x[0]]=x;});
+  e.h.forEach(function(x){ seen[x[0]]=1; var o=pm[x[0]]; rows.push({n:x[0],c:x[1],cw:x[2],cs:x[3]||0,pw:o?o[1]:0,ps:o?(o[2]||0):0,was:!!o,is:true}); });
+  e.prev.h.forEach(function(x){ if(!seen[x[0]]) rows.push({n:x[0],c:"",cw:0,cs:0,pw:x[1],ps:x[2]||0,was:true,is:false}); });
+  rows.forEach(function(r){
+    r.ds=r.cs-r.ps; r.dw=r.cw-r.pw; r.cls="flat"; r.cash=/현금/.test(r.n);
+    if(r.cash){ r.st=Math.abs(r.dw)<0.005?"유지":(r.dw>0?"현금 증가":"현금 감소"); r.k=3; return; }
+    if(!r.was){ r.st="신규 편입"; r.cls="up"; r.k=0; cnt.in++; }
+    else if(!r.is){ r.st="편출"; r.cls="down"; r.k=1; cnt.out++; }
+    else if(r.ds>0){ r.st="좌수 증가"; r.cls="up"; r.k=2; cnt.up++; }
+    else if(r.ds<0){ r.st="좌수 감소"; r.cls="down"; r.k=2; cnt.dn++; }
+    else { r.st="유지"; r.k=4; }
+  });
+  rows.sort(function(a,b){ return a.k-b.k || Math.abs(b.dw)-Math.abs(a.dw) || b.cw-a.cw; });
+  var shown=S.dAll?rows:rows.filter(function(r){return r.k<3 || (r.cash&&r.st!=="유지");});
+  $("diff-sub").textContent=e.name+" · "+ymd(e.prev.date)+" → "+ymd(e.asOf||t.asOf);
+  $("diff-sum").textContent="신규 편입 "+cnt.in+" · 편출 "+cnt.out+" · 좌수 증가 "+cnt.up+" · 좌수 감소 "+cnt.dn+" · 전체 "+e.h.length+"종목";
+  var dash='<span class="flat num">–</span>';
+  $("diff-body").innerHTML=shown.length?('<table><thead><tr><th>종목</th><th class="r">전일 좌수</th><th class="r">현재 좌수</th><th class="r">좌수 증감</th><th class="r">전일 비중</th><th class="r">현재 비중</th><th class="r">비중 변동</th><th>상태</th></tr></thead><tbody>'+shown.map(function(r){
+    var pc=(r.was&&r.is&&r.ps)?(" ("+(r.ds>0?"+":"")+(r.ds/r.ps*100).toFixed(1)+"%)"):"";
+    var dsv=r.cash?dash:('<span class="num '+(r.ds>0?"up":r.ds<0?"down":"flat")+'">'+(r.ds>0?"+":"")+nfmt(r.ds)+pc+'</span>');
+    var dwv='<span class="num '+(r.dw>0.004?"up":r.dw<-0.004?"down":"flat")+'">'+(r.dw>0?"+":"")+r.dw.toFixed(2)+'%p</span>';
+    return '<tr><td><b>'+esc(r.n)+'</b> <span class="sub num">'+esc(r.c||"")+'</span></td><td class="r num">'+(r.was&&!r.cash?nfmt(r.ps):"–")+'</td><td class="r num">'+(r.is&&!r.cash?nfmt(r.cs):"–")+'</td><td class="r">'+dsv+'</td><td class="r">'+(r.was?wt(r.pw):dash)+'</td><td class="r">'+(r.is?wt(r.cw):dash)+'</td><td class="r">'+dwv+'</td><td><span class="'+r.cls+'">'+r.st+'</span></td></tr>';
+  }).join("")+'</tbody></table>'):'<div class="empty">전일 대비 좌수가 바뀐 종목이 없습니다.</div>';
+}
+
 /* ---------- watchlist: day-over-day weight change across both markets ---------- */
 var WATCH=[], WD=null;
 function renderWatchAll(){
@@ -225,9 +258,9 @@ function renderAll(){
   setPressed($("tabs"),"data-tab",S.tab);
   $("stamp").textContent=t.type+" 액티브 ETF "+t.etfs.length+"종 · 구성종목 기준일 "+t.asOf.replace(/-/g,".")+" · 평일 매일 자동 갱신";
   $("foot").textContent="데이터 수집 시각 "+new Date(t.collectedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})+" (한국시간) · 자체 수집 (GitHub Actions)";
-  renderWatch(); renderSearch(); renderRecent(); renderRet(); renderWt(); renderEtf(); renderCommon(); renderHold();
+  renderWatch(); renderDiff(); renderSearch(); renderRecent(); renderRet(); renderWt(); renderEtf(); renderCommon(); renderHold();
 }
-function setTab(k,fromHash){ if(!D[k]) return; S.tab=k; S.wEtf=0; S.wSel=null; S.hEtf=0; if(!fromHash){ try{ location.hash=k; }catch(e){} } renderAll(); }
+function setTab(k,fromHash){ if(!D[k]) return; S.tab=k; S.dEtf=0; S.wEtf=0; S.wSel=null; S.hEtf=0; if(!fromHash){ try{ location.hash=k; }catch(e){} } renderAll(); }
 
 $("tabs").addEventListener("click",function(ev){var b=ev.target.closest("button"); if(b) setTab(b.getAttribute("data-tab"));});
 document.querySelector(".jump").addEventListener("click",function(ev){var b=ev.target.closest("button"); if(b) $(b.getAttribute("data-go")).scrollIntoView();});
@@ -236,6 +269,8 @@ $("ret-period").addEventListener("click",function(ev){var b=ev.target.closest("b
 $("wt-etf").addEventListener("click",function(ev){var b=ev.target.closest("button"); if(!b) return; S.wEtf=+b.getAttribute("data-i"); S.wSel=null; renderWt();});
 $("wt-stocks").addEventListener("click",function(ev){var b=ev.target.closest("button"); if(!b) return; var i=+b.getAttribute("data-s"), k=S.wSel.indexOf(i); if(k>=0) S.wSel.splice(k,1); else if(S.wSel.length<COLORS.length) S.wSel.push(i); else { S.wSel.shift(); S.wSel.push(i); } renderWt();});
 $("wt-filter").addEventListener("click",function(ev){var b=ev.target.closest("button"); if(!b) return; S.wKind=b.getAttribute("data-v"); renderWt();});
+$("diff-etf").addEventListener("click",function(ev){var b=ev.target.closest("button"); if(!b) return; S.dEtf=+b.getAttribute("data-i"); renderDiff();});
+$("diff-filter").addEventListener("click",function(ev){var b=ev.target.closest("button"); if(!b) return; S.dAll=b.getAttribute("data-v")==="all"; renderDiff();});
 $("hold-etf").addEventListener("click",function(ev){var b=ev.target.closest("button"); if(!b) return; S.hEtf=+b.getAttribute("data-i"); renderHold();});
 $("q").addEventListener("input",function(){S.q=this.value; renderSearch(); renderWt();});
 window.addEventListener("hashchange",function(){var k=location.hash.replace("#",""); if(D[k]&&k!==S.tab) setTab(k,true);});
