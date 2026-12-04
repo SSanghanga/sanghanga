@@ -261,6 +261,28 @@ def is_cash(name):
     return any(c in name for c in CASH)
 
 
+def apply_seed(w, sw):
+    """수집 시작 이전의 비중 기록(seed.json)을 한 번만 앞에 이어 붙인다."""
+    if not sw or w.get("seeded") or not w.get("dates") or not sw.get("dates") or w["dates"][0] <= sw["dates"][-1]:
+        return w
+    n_old, n_new, first = len(sw["dates"]), len(w["dates"]), w["dates"][0]
+    cur = {s[0]: s[1] for s in w["stocks"]}
+    old = {s[0]: s[1] for s in sw["stocks"] if not is_cash(s[0])}
+    before = {n: v[-1] for n, v in old.items() if v and v[-1]}
+    at_first = {n: v[0] for n, v in cur.items() if v and v[0]}
+    bridge = [[first, "편입", n, x] for n, x in at_first.items() if n not in before]
+    bridge += [[first, "편출", n, x] for n, x in before.items() if n not in at_first]
+    bridge.sort(key=lambda c: (c[1] != "편입", -c[3]))
+    stocks = {}
+    for n in list(old) + [k for k in cur if k not in old]:
+        stocks[n] = list(old.get(n) or [0] * n_old) + list(cur.get(n) or [0] * n_new)
+    w["stocks"] = [[n, v] for n, v in stocks.items()]
+    w["dates"] = list(sw["dates"]) + w["dates"]
+    w["changes"] = [c for c in w["changes"] if c[0] > first] + bridge + list(sw.get("changes") or [])
+    w["seeded"] = True
+    return w
+
+
 def update_weights(prev, etf, asof, rows, seed):
     w = prev or {"dates": [], "changes": list(seed or []), "stocks": []}
     w.update({"name": etf["name"], "short": etf["short"], "code": etf["code"]})
@@ -304,6 +326,8 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     cfg = json.load(open(os.path.join(HERE, "config.json"), encoding="utf-8"))
+    spath = os.path.join(HERE, "seed.json")
+    SEED = json.load(open(spath, encoding="utf-8")) if os.path.exists(spath) else {}
     out_path = os.path.join(a.out, "data.json")
     prev = {}
     if os.path.exists(out_path):
@@ -383,12 +407,23 @@ def main():
             for name, wgt, sh in f["rows"]:
                 c = "" if is_cash(name) else codes.get(name, "")
                 h.append([name, c, wgt, sh, None if is_cash(name) else chg.get(c, 0)])
-            etfs.append({"code": e["code"], "name": e["name"], "short": e["short"], "issuer": e["issuer"],
+            # 전 영업일 구성(좌수·비중): 기준일이 바뀔 때 직전 구성을 넘겨 둔다
+            pe, sd = p_etf.get(e["code"]) or {}, SEED.get(e["code"]) or {}
+            if pe.get("asOf") and pe["asOf"] < f["asof"]:
+                prev_h = {"date": pe["asOf"], "h": [[x[0], x[2], x[3]] for x in pe.get("h", [])]}
+            elif pe.get("prev") and pe.get("asOf") == f["asof"]:
+                prev_h = pe["prev"]
+            else:
+                prev_h = None
+            if (not prev_h or prev_h["date"] < (sd.get("asOf") or "")) and sd.get("asOf") and sd["asOf"] < f["asof"]:
+                prev_h = {"date": sd["asOf"], "h": sd["h"]}
+            etfs.append({"code": e["code"], "name": e["name"], "short": e["short"], "issuer": e["issuer"], "prev": prev_h,
                          "listed": (f["prod"].get("LIST_DT") or "").replace("-", "") or (p_etf.get(e["code"]) or {}).get("listed", ""),
                          "cap": int(num(st.get("MKT_VAL")) or 0), "nav": "", "asOf": f["asof"],
                          "day": num(st.get("ADJ_CHG")), "w1": w1, "m1": num(st.get("ERN1")), "m3": num(st.get("ERN3")),
                          "total": len(h), "h": h})
-            weights.append(update_weights(p_w.get(e["code"]), e, f["asof"], f["rows"], cfg.get("seedChanges", {}).get(e["code"])))
+            weights.append(apply_seed(update_weights(p_w.get(e["code"]), e, f["asof"], f["rows"], cfg.get("seedChanges", {}).get(e["code"])),
+                                      (SEED.get(e["code"]) or {}).get("weights")))
             prices.append({"name": e["name"], "short": e["short"], "code": e["code"], "rows": rows})
         idx_prev = (p_px.get(m["index"]) or {}).get("rows")
         idx = merge_rows(idx_prev, naver_index(m["index"]))
