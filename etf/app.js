@@ -152,9 +152,42 @@ function renderSearch(){
 }
 
 /* ---------- watchlist: day-over-day weight change across both markets ---------- */
-var WATCH=[];
+var WATCH=[], WD=null;
+function renderWatchAll(){
+  var box=$("watch-body"), days=WD.days, cur=days[days.length-1], prev=days.length>=2?days[days.length-2]:null, failed={};
+  (cur.failed||[]).forEach(function(c){failed[c]=1;});
+  var html="";
+  (WD.names||Object.keys(cur.stocks)).forEach(function(name){
+    var c=cur.stocks[name]||[], p=prev?(prev.stocks[name]||[]):[], pm={}, seen={}, rows=[], cnt={in:0,out:0,up:0,dn:0};
+    p.forEach(function(x){pm[x[0]]=x;});
+    c.forEach(function(x){ seen[x[0]]=1; var o=pm[x[0]]; rows.push({code:x[0],etf:x[1],cur:x[2],prev:o?o[2]:0,has:!!prev}); });
+    p.forEach(function(x){ if(!seen[x[0]]) rows.push({code:x[0],etf:x[1],cur:0,prev:x[2],has:true,miss:!!failed[x[0]]}); });
+    rows.forEach(function(r){
+      var d=r.cur-r.prev; r.d=d; r.cls="flat";
+      if(!r.has){ r.st="전일 기록 없음"; }
+      else if(r.miss){ r.st="오늘 수집 실패"; }
+      else if(!r.prev&&r.cur){ r.st="신규 편입"; r.cls="up"; cnt.in++; }
+      else if(r.prev&&!r.cur){ r.st="편출"; r.cls="down"; cnt.out++; }
+      else if(Math.abs(d)<0.005){ r.st="유지"; }
+      else if(d>0){ r.st="비중 확대"; r.cls="up"; cnt.up++; }
+      else { r.st="비중 축소"; r.cls="down"; cnt.dn++; }
+    });
+    var rank=function(r){return r.st==="신규 편입"?0:r.st==="편출"?1:2;};
+    rows.sort(function(a,b){return rank(a)-rank(b)||b.cur-a.cur||b.prev-a.prev;});
+    var sum=c.length?(c.length+"개 ETF 보유"+(prev?(" · 신규 편입 "+cnt.in+" · 편출 "+cnt.out+" · 확대 "+cnt.up+" · 축소 "+cnt.dn):"")):"보유 ETF 없음";
+    html+='<div style="margin:14px 0 6px"><b style="font-size:15px">'+esc(name)+'</b> <span class="sub">'+sum+'</span></div>';
+    if(!rows.length){ html+='<div class="empty" style="text-align:left;padding:6px 0">국내 주식형 ETF 어디에도 없습니다.</div>'; return; }
+    html+='<div class="scroll" style="max-height:330px"><table><thead><tr><th>ETF</th><th class="r">전일 비중</th><th class="r">현재 비중</th><th class="r">변동</th><th>상태</th></tr></thead><tbody>'+rows.map(function(r){
+      var dv=(r.has&&!r.miss)?('<span class="num '+r.cls+'">'+(r.d>0?"+":"")+r.d.toFixed(2)+'%p</span>'):'<span class="flat num">–</span>';
+      return '<tr><td><b>'+esc(r.etf)+'</b> <span class="sub num">'+esc(r.code)+'</span></td><td class="r">'+(r.has?wt(r.prev):'<span class="flat num">–</span>')+'</td><td class="r">'+(r.miss?'<span class="flat num">–</span>':wt(r.cur))+'</td><td class="r">'+dv+'</td><td><span class="'+r.cls+'">'+r.st+'</span></td></tr>';
+    }).join("")+'</tbody></table></div>';
+  });
+  box.innerHTML=html;
+  $("watch-sub").textContent=(prev?ymd(prev.date)+" → ":"")+ymd(cur.date)+" 기준 · 국내 주식형 ETF "+cur.scanned+"종 확인"+((cur.failed||[]).length?(" · 수집 실패 "+cur.failed.length+"종"):"");
+}
 function renderWatch(){
   var box=$("watch-body"); if(!box) return;
+  if(WD&&WD.days&&WD.days.length){ $("p-watch").hidden=false; renderWatchAll(); return; }
   if(!WATCH.length){ $("p-watch").hidden=true; return; }
   $("p-watch").hidden=false;
   var keys=["kosdaq","kospi"].filter(function(k){return D[k];}), maxD="", prevD="";
@@ -210,6 +243,7 @@ var rt; window.addEventListener("resize",function(){clearTimeout(rt); rt=setTime
 
 var DATA_URL="https://raw.githubusercontent.com/SSanghanga/sanghanga/etf-data/data.json";
 function load(u){ return fetch(u,{cache:"no-store"}).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }); }
+load(DATA_URL.replace("data.json","watch_data.json")).then(function(w){ WD=w; renderWatch(); }).catch(function(){});
 load("watch.json").then(function(w){ if(Array.isArray(w)) WATCH=w; renderWatch(); }).catch(function(){});
 load(DATA_URL).catch(function(){ return load("data.json"); }).then(function(arr){
   arr.forEach(function(rec){D[rec.key]=rec;});
