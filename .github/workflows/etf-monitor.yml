@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "etf/collector/**"
+      - "etf/watch.json"
       - ".github/workflows/etf-monitor.yml"
 
 permissions:
@@ -21,7 +22,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -45,6 +46,6 @@ jobs:
           cd _data
           git config user.name "etf-monitor-bot"
           git config user.email "etf-monitor-bot@users.noreply.github.com"
-          git add data.json status.json 2>/dev/null || git add status.json
+          git add -A
           git commit -m "data: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')" || exit 0
           git push origin HEAD:etf-data
