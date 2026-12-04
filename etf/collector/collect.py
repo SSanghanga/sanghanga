@@ -184,12 +184,12 @@ def watch_pass(out, fetched):
 
     def one(item):
         code, nm = item
-        if time.time() - t0 > 1500:  # 25분 넘으면 중단
+        if time.time() - t0 > 900:  # 15분 넘으면 중단
             return code, nm, None
         f = fetched.get(code)
         if not f:
             try:
-                html = fetch("https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=" + code, tries=2, timeout=45)
+                html = fetch("https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=" + code, tries=1, timeout=30)
                 cu = js_var(html, "CU_data") or {}
                 rows, asof = [], ""
                 for g in cu.get("grid_data") or []:
@@ -204,13 +204,13 @@ def watch_pass(out, fetched):
                 return code, nm, None
         return code, nm, {"asof": f["asof"], "rows": [r for r in f["rows"] if r[0] in want]}
 
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=4) as ex:
         res = list(ex.map(one, uni))
-    for _ in range(3):  # 실패한 ETF만 천천히 다시
+    for _ in range(2):  # 실패한 ETF만 천천히 다시
         bad = [(c, nm) for c, nm, r in res if r is None]
-        if not bad or time.time() - t0 > 1500:
+        if not bad or time.time() - t0 > 900:
             break
-        time.sleep(10)
+        time.sleep(20)
         with ThreadPoolExecutor(max_workers=2) as ex:
             again = {c: (c, nm, r) for c, nm, r in ex.map(one, bad)}
         res = [again.get(c, (c, nm, r)) if r is None else (c, nm, r) for c, nm, r in res]
@@ -230,12 +230,24 @@ def watch_pass(out, fetched):
             stocks[n].append([c, nm, w, sh, r["asof"]])
     for n in stocks:
         stocks[n].sort(key=lambda x: -x[2])
-    day = {"date": asof, "failed": failed, "scanned": len(ok), "stocks": stocks}
+    # 같은 기준일을 다시 수집한 경우: 이번에 실패한 ETF는 앞선 수집 결과를 그대로 둔다
+    same = [d for d in (prev.get("days") or []) if d.get("date") == asof]
+    if same:
+        old = same[0]
+        old_failed = set(old.get("failed") or [])
+        keep = set(failed) - old_failed
+        if keep:
+            for n in names:
+                stocks[n] += [x for x in (old.get("stocks", {}).get(n) or []) if x[0] in keep]
+        failed = [c for c in failed if c in old_failed]
+    for n in stocks:
+        stocks[n].sort(key=lambda x: -x[2])
+    day = {"date": asof, "failed": failed, "scanned": len(uni) - len(failed), "stocks": stocks}
     days = [d for d in (prev.get("days") or []) if d.get("date") != asof] + [day]
     days.sort(key=lambda d: d["date"])
     json.dump({"asOf": asof, "collectedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"), "names": names,
                "universe": uni, "days": days[-40:]}, open(dpath, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    LOG["notes"].append("관심 종목: 국내 주식형 ETF %d종 중 %d종 확인, 실패 %d종, 기준일 %s, %s"
+    LOG["notes"].append("관심 종목: 국내 주식형 ETF %d종 중 이번 실행 %d종 확인, 기준일 누적 미확인 %d종, 기준일 %s, %s"
                         % (len(uni), len(ok), len(failed), asof, ", ".join("%s %d곳" % (n, len(v)) for n, v in stocks.items())))
 
 
