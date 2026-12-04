@@ -1,10 +1,9 @@
 {
- "errors": [
-  "MIDAS 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=403790 -> <urlopen error timed out>"
- ],
+ "errors": [],
  "notes": [
   "KIND 종목코드 2771개",
-  "종목 등락률 375/375개"
+  "이름 검색으로 코드 보완 13/13개",
+  "종목 등락률 555/555개"
  ],
  "ok": true,
  "asOf": {
@@ -55,7 +54,11 @@
   "1Q 200": [
    "2026-12-03",
    201
+  ],
+  "MIDAS 코스피": [
+   "2026-12-03",
+   334
   ]
  },
- "ranAt": "2026-12-04T02:02:53Z"
+ "ranAt": "2026-12-04T02:06:15Z"
 }
