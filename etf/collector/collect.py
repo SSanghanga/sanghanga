@@ -206,6 +206,14 @@ def watch_pass(out, fetched):
 
     with ThreadPoolExecutor(max_workers=6) as ex:
         res = list(ex.map(one, uni))
+    for _ in range(3):  # 실패한 ETF만 천천히 다시
+        bad = [(c, nm) for c, nm, r in res if r is None]
+        if not bad or time.time() - t0 > 1500:
+            break
+        time.sleep(10)
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            again = {c: (c, nm, r) for c, nm, r in ex.map(one, bad)}
+        res = [again.get(c, (c, nm, r)) if r is None else (c, nm, r) for c, nm, r in res]
     failed = [c for c, _, r in res if r is None]
     ok = [(c, nm, r) for c, nm, r in res if isinstance(r, dict)]
     cnt = {}
