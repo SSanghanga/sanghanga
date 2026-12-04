@@ -1,0 +1,50 @@
+name: ETF monitor
+
+on:
+  schedule:
+    - cron: "5 23 * * 0-4"   # 평일 08:05 KST
+    - cron: "30 9 * * 1-5"   # 평일 18:30 KST
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "etf/collector/**"
+      - ".github/workflows/etf-monitor.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: etf-monitor
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare data branch
+        run: |
+          if git fetch origin etf-data:etf-data 2>/dev/null; then
+            git worktree add _data etf-data
+          else
+            git worktree add --detach _data
+            cd _data
+            git checkout --orphan etf-data
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+      - name: Collect
+        run: python3 etf/collector/collect.py --out _data
+
+      - name: Commit data
+        if: always()
+        run: |
+          cd _data
+          git config user.name "etf-monitor-bot"
+          git config user.email "etf-monitor-bot@users.noreply.github.com"
+          git add data.json status.json 2>/dev/null || git add status.json
+          git commit -m "data: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')" || exit 0
+          git push origin HEAD:etf-data
