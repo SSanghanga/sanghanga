@@ -151,12 +151,48 @@ function renderSearch(){
   $("search-body").innerHTML=rows.length?('<table><thead><tr><th>종목</th>'+t.etfs.map(function(e){return '<th class="r">'+esc(e.short)+'</th>';}).join("")+'</tr></thead><tbody>'+rows.slice(0,60).map(function(r){return '<tr><td><b>'+esc(r.n)+'</b> <span class="sub num">'+esc(r.c||"")+'</span></td>'+t.etfs.map(function(e,ei){return '<td class="r">'+(r.w[ei]!==undefined?wt(r.w[ei]):'<span class="flat">–</span>')+'</td>';}).join("")+'</tr>';}).join("")+'</tbody></table>'):'<div class="empty">이 시장의 액티브 ETF 구성종목에 없는 종목입니다.</div>';
 }
 
+/* ---------- watchlist: day-over-day weight change across both markets ---------- */
+var WATCH=[];
+function renderWatch(){
+  var box=$("watch-body"); if(!box) return;
+  if(!WATCH.length){ $("p-watch").hidden=true; return; }
+  $("p-watch").hidden=false;
+  var keys=["kosdaq","kospi"].filter(function(k){return D[k];}), maxD="", prevD="";
+  var html='<table><thead><tr><th>종목</th><th>ETF</th><th class="r">전일 비중</th><th class="r">현재 비중</th><th class="r">변동</th><th>상태</th></tr></thead><tbody>';
+  WATCH.forEach(function(name){
+    var rows=[];
+    keys.forEach(function(k){ D[k].weights.forEach(function(w){
+      var n=w.dates.length; if(!n) return;
+      var s=null; for(var i=0;i<w.stocks.length;i++){ if(w.stocks[i][0]===name){ s=w.stocks[i]; break; } }
+      var cur=s?(s[1][n-1]||0):0, prev=(s&&n>=2)?(s[1][n-2]||0):0, has=n>=2;
+      if(w.dates[n-1]>maxD) maxD=w.dates[n-1]; if(has&&w.dates[n-2]>prevD) prevD=w.dates[n-2];
+      if(!cur&&!prev) return;
+      rows.push({etf:w.short,cur:cur,prev:prev,has:has});
+    }); });
+    rows.sort(function(a,b){return b.cur-a.cur;});
+    if(!rows.length){ html+='<tr><td><b>'+esc(name)+'</b></td><td colspan="5" class="flat">보유 ETF 없음</td></tr>'; return; }
+    rows.forEach(function(r,i){
+      var d=r.cur-r.prev, st, cls="flat";
+      if(!r.has){ st="전일 기록 없음"; }
+      else if(!r.prev&&r.cur){ st="신규 편입"; cls="up"; }
+      else if(r.prev&&!r.cur){ st="편출"; cls="down"; }
+      else if(Math.abs(d)<0.005){ st="유지"; }
+      else if(d>0){ st="비중 확대"; cls="up"; }
+      else { st="비중 축소"; cls="down"; }
+      var dv=r.has?('<span class="num '+cls+'">'+(d>0?"+":"")+d.toFixed(2)+'%p</span>'):'<span class="flat num">–</span>';
+      html+='<tr>'+(i===0?'<td rowspan="'+rows.length+'" style="vertical-align:top"><b>'+esc(name)+'</b> <span class="sub">'+rows.filter(function(x){return x.cur;}).length+'곳 보유</span></td>':'')+'<td>'+esc(r.etf)+'</td><td class="r">'+(r.has?wt(r.prev):'<span class="flat num">–</span>')+'</td><td class="r">'+wt(r.cur)+'</td><td class="r">'+dv+'</td><td><span class="'+cls+'">'+st+'</span></td></tr>';
+    });
+  });
+  box.innerHTML=html+'</tbody></table>';
+  $("watch-sub").textContent=maxD?((prevD?ymd(prevD)+" → ":"")+ymd(maxD)+" 기준 · "+WATCH.length+"종목"):"";
+}
+
 function renderAll(){
   var t=cur(); if(!t) return;
   setPressed($("tabs"),"data-tab",S.tab);
   $("stamp").textContent=t.type+" 액티브 ETF "+t.etfs.length+"종 · 구성종목 기준일 "+t.asOf.replace(/-/g,".")+" · 평일 매일 자동 갱신";
   $("foot").textContent="데이터 수집 시각 "+new Date(t.collectedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})+" (한국시간) · 자체 수집 (GitHub Actions)";
-  renderSearch(); renderRecent(); renderRet(); renderWt(); renderEtf(); renderCommon(); renderHold();
+  renderWatch(); renderSearch(); renderRecent(); renderRet(); renderWt(); renderEtf(); renderCommon(); renderHold();
 }
 function setTab(k,fromHash){ if(!D[k]) return; S.tab=k; S.wEtf=0; S.wSel=null; S.hEtf=0; if(!fromHash){ try{ location.hash=k; }catch(e){} } renderAll(); }
 
@@ -174,6 +210,7 @@ var rt; window.addEventListener("resize",function(){clearTimeout(rt); rt=setTime
 
 var DATA_URL="https://raw.githubusercontent.com/SSanghanga/sanghanga/etf-data/data.json";
 function load(u){ return fetch(u,{cache:"no-store"}).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }); }
+load("watch.json").then(function(w){ if(Array.isArray(w)) WATCH=w; renderWatch(); }).catch(function(){});
 load(DATA_URL).catch(function(){ return load("data.json"); }).then(function(arr){
   arr.forEach(function(rec){D[rec.key]=rec;});
   var k=location.hash.replace("#",""); if(D[k]) S.tab=k;
