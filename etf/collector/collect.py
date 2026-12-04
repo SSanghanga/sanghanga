@@ -15,16 +15,19 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASH = ("원화현금", "현금")
 LOG = {"errors": [], "notes": []}
+# KIND 상장법인목록의 정식 회사명과 구성종목 표기가 다른 종목
+ALIASES = {"KCC": "002380", "KT": "030200", "KT&G": "033780", "LS ELECTRIC": "010120", "SK바이오팜": "326030",
+           "TKG휴켐스": "069260", "롯데칠성": "005300", "삼성화재": "000810", "한국전력": "015760", "현대차": "005380"}
 
 
-def fetch(url, enc="utf-8", tries=3, referer=None):
+def fetch(url, enc="utf-8", tries=3, referer=None, timeout=40):
     last = None
     for i in range(tries):
         try:
             h = {"User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9", "Accept": "*/*"}
             if referer:
                 h["Referer"] = referer
-            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=40) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
                 return r.read().decode(enc, errors="replace")
         except Exception as e:  # noqa
             last = e
@@ -50,7 +53,7 @@ def num(v):
 
 
 def get_etf(code):
-    html = fetch("https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=" + code)
+    html = fetch("https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=" + code, tries=2, timeout=90)
     cu = js_var(html, "CU_data")
     if not cu or not cu.get("grid_data"):
         raise RuntimeError("구성종목 없음: " + code)
@@ -86,6 +89,26 @@ def kind_codes():
         LOG["notes"].append("KIND 종목코드 %d개" % len(out))
     except Exception as e:
         LOG["errors"].append("KIND 종목코드 실패: %s" % e)
+    return out
+
+
+def naver_lookup(names):
+    """KIND 목록에 없는 표기는 네이버 종목 자동완성에서 이름이 정확히 같은 종목만 받아 온다."""
+    import urllib.parse
+    out = {}
+    for n in names[:80]:
+        try:
+            js = json.loads(fetch("https://ac.stock.naver.com/ac?q=%s&target=stock" % urllib.parse.quote(n), tries=1, timeout=15,
+                                  referer="https://m.stock.naver.com/"))
+            for it in js.get("items", []):
+                if it.get("name") == n and re.fullmatch(r"[0-9A-Z]{6}", it.get("code") or ""):
+                    out[n] = it["code"]
+                    break
+        except Exception:
+            pass
+        time.sleep(0.2)
+    if names:
+        LOG["notes"].append("이름 검색으로 코드 보완 %d/%d개" % (len(out), len(names)))
     return out
 
 
@@ -194,20 +217,34 @@ def main():
                     codes[h[0]] = h[1]
     codes.update(kind_codes())
 
-    fetched, total, failed = {}, 0, 0
-    for m in cfg["markets"]:
-        for e in m["etfs"]:
-            total += 1
+    fetched, failed = {}, 0
+    todo = [e for m in cfg["markets"] for e in m["etfs"]]
+    total = len(todo)
+    for rnd in range(3):  # 실패한 ETF는 두 번 더 재시도
+        left = []
+        for e in todo:
             try:
                 fetched[e["code"]] = get_etf(e["code"])
             except Exception as ex:
-                failed += 1
-                LOG["errors"].append("%s 수집 실패: %s" % (e["short"], ex))
+                left.append(e)
+                if rnd == 2:
+                    LOG["errors"].append("%s 수집 실패: %s" % (e["short"], ex))
             time.sleep(0.8)
+        todo = left
+        if not todo:
+            break
+        time.sleep(15)
+    failed = len(todo)
     if failed * 2 > total:
         LOG["ok"] = False
         return finish(a.out, 1)
 
+    codes.update(ALIASES)
+    missing = sorted({r[0] for f in fetched.values() for r in f["rows"] if r[0] not in codes and not is_cash(r[0])})
+    codes.update(naver_lookup(missing))
+    still = [n for n in missing if n not in codes]
+    if still:
+        LOG["notes"].append("코드 없음: " + ", ".join(still[:30]))
     held = set()
     for f in fetched.values():
         for r in f["rows"]:
@@ -254,7 +291,9 @@ def main():
         idx = merge_rows(idx_prev, naver_index(m["index"]))
         if idx:
             first = min([x["rows"][0][0] for x in prices if x["rows"]] or ["0000"])
-            prices.append({"name": m["indexName"], "short": m["indexName"], "code": m["index"], "rows": [r for r in idx if r[0] >= first]})
+            last = max([x["rows"][-1][0] for x in prices if x["rows"]] or ["9999"])  # 장중 미확정 지수 제외
+            prices.append({"name": m["indexName"], "short": m["indexName"], "code": m["index"],
+                           "rows": [r for r in idx if first <= r[0] <= last]})
         agg = {}
         for e in etfs:
             for hh in e["h"]:
