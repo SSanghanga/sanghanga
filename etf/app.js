@@ -189,30 +189,34 @@ var WATCH=[], WD=null;
 function renderWatchAll(){
   var box=$("watch-body"), days=WD.days, cur=days[days.length-1], prev=days.length>=2?days[days.length-2]:null, failed={};
   (cur.failed||[]).forEach(function(c){failed[c]=1;});
-  var html="";
+  var html="", dash='<span class="flat num">–</span>';
   (WD.names||Object.keys(cur.stocks)).forEach(function(name){
-    var c=cur.stocks[name]||[], p=prev?(prev.stocks[name]||[]):[], pm={}, seen={}, rows=[], cnt={in:0,out:0,up:0,dn:0};
+    var c=cur.stocks[name]||[], p=prev?(prev.stocks[name]||[]):[], pm={}, seen={}, rows=[], cnt={in:0,out:0,up:0,dn:0}, tw=0;
     p.forEach(function(x){pm[x[0]]=x;});
-    c.forEach(function(x){ seen[x[0]]=1; var o=pm[x[0]]; rows.push({code:x[0],etf:x[1],cur:x[2],prev:o?o[2]:0,has:!!prev}); });
-    p.forEach(function(x){ if(!seen[x[0]]) rows.push({code:x[0],etf:x[1],cur:0,prev:x[2],has:true,miss:!!failed[x[0]]}); });
+    c.forEach(function(x){ seen[x[0]]=1; tw+=x[2]; var o=pm[x[0]]; rows.push({code:x[0],etf:x[1],cur:x[2],cs:x[3]||0,prev:o?o[2]:0,ps:o?(o[3]||0):0,was:!!o,is:true,has:!!prev}); });
+    p.forEach(function(x){ if(!seen[x[0]]) rows.push({code:x[0],etf:x[1],cur:0,cs:0,prev:x[2],ps:x[3]||0,was:true,is:false,has:true,miss:!!failed[x[0]]}); });
     rows.forEach(function(r){
-      var d=r.cur-r.prev; r.d=d; r.cls="flat";
+      r.d=r.cur-r.prev; r.ds=r.cs-r.ps; r.cls="flat";
       if(!r.has){ r.st="전일 기록 없음"; }
       else if(r.miss){ r.st="오늘 수집 실패"; }
-      else if(!r.prev&&r.cur){ r.st="신규 편입"; r.cls="up"; cnt.in++; }
-      else if(r.prev&&!r.cur){ r.st="편출"; r.cls="down"; cnt.out++; }
-      else if(Math.abs(d)<0.005){ r.st="유지"; }
-      else if(d>0){ r.st="비중 확대"; r.cls="up"; cnt.up++; }
-      else { r.st="비중 축소"; r.cls="down"; cnt.dn++; }
+      else if(!r.was){ r.st="신규 편입"; r.cls="up"; cnt.in++; }
+      else if(!r.is){ r.st="편출"; r.cls="down"; cnt.out++; }
+      else if(r.ds>0){ r.st="좌수 증가"; r.cls="up"; cnt.up++; }
+      else if(r.ds<0){ r.st="좌수 감소"; r.cls="down"; cnt.dn++; }
+      else { r.st="유지"; }
     });
     var rank=function(r){return r.st==="신규 편입"?0:r.st==="편출"?1:2;};
     rows.sort(function(a,b){return rank(a)-rank(b)||b.cur-a.cur||b.prev-a.prev;});
-    var sum=c.length?(c.length+"개 ETF 보유"+(prev?(" · 신규 편입 "+cnt.in+" · 편출 "+cnt.out+" · 확대 "+cnt.up+" · 축소 "+cnt.dn):"")):"보유 ETF 없음";
+    var act=c.filter(function(x){return /액티브/.test(x[1]);}).length;
+    var sum=c.length?(c.length+"개 ETF 보유 (액티브 "+act+") · 평균 비중 "+(tw/c.length).toFixed(2)+"%"+(prev?(" · 신규 편입 "+cnt.in+" · 편출 "+cnt.out+" · 좌수 증가 "+cnt.up+" · 좌수 감소 "+cnt.dn):"")):"보유 ETF 없음";
     html+='<div style="margin:14px 0 6px"><b style="font-size:15px">'+esc(name)+'</b> <span class="sub">'+sum+'</span></div>';
     if(!rows.length){ html+='<div class="empty" style="text-align:left;padding:6px 0">국내 주식형 ETF 어디에도 없습니다.</div>'; return; }
-    html+='<div class="scroll" style="max-height:330px"><table><thead><tr><th>ETF</th><th class="r">전일 비중</th><th class="r">현재 비중</th><th class="r">변동</th><th>상태</th></tr></thead><tbody>'+rows.map(function(r){
-      var dv=(r.has&&!r.miss)?('<span class="num '+r.cls+'">'+(r.d>0?"+":"")+r.d.toFixed(2)+'%p</span>'):'<span class="flat num">–</span>';
-      return '<tr><td><b>'+esc(r.etf)+'</b> <span class="sub num">'+esc(r.code)+'</span></td><td class="r">'+(r.has?wt(r.prev):'<span class="flat num">–</span>')+'</td><td class="r">'+(r.miss?'<span class="flat num">–</span>':wt(r.cur))+'</td><td class="r">'+dv+'</td><td><span class="'+r.cls+'">'+r.st+'</span></td></tr>';
+    html+='<div class="scroll" style="max-height:330px"><table><thead><tr><th>ETF</th><th class="r">전일 좌수</th><th class="r">현재 좌수</th><th class="r">좌수 증감</th><th class="r">전일 비중</th><th class="r">현재 비중</th><th class="r">비중 변동</th><th>상태</th></tr></thead><tbody>'+rows.map(function(r){
+      var ok=r.has&&!r.miss;
+      var pc=(r.was&&r.is&&r.ps)?(" ("+(r.ds>0?"+":"")+(r.ds/r.ps*100).toFixed(1)+"%)"):"";
+      var dsv=ok?('<span class="num '+(r.ds>0?"up":r.ds<0?"down":"flat")+'">'+(r.ds>0?"+":"")+nfmt(r.ds)+pc+'</span>'):dash;
+      var dv=ok?('<span class="num '+(r.d>0.004?"up":r.d<-0.004?"down":"flat")+'">'+(r.d>0?"+":"")+r.d.toFixed(2)+'%p</span>'):dash;
+      return '<tr><td><b>'+esc(r.etf)+'</b> <span class="sub num">'+esc(r.code)+'</span></td><td class="r num">'+(r.has&&r.was?nfmt(r.ps):"–")+'</td><td class="r num">'+(r.is?nfmt(r.cs):"–")+'</td><td class="r">'+dsv+'</td><td class="r">'+(r.has&&r.was?wt(r.prev):dash)+'</td><td class="r">'+(r.is?wt(r.cur):dash)+'</td><td class="r">'+dv+'</td><td><span class="'+r.cls+'">'+r.st+'</span></td></tr>';
     }).join("")+'</tbody></table></div>';
   });
   box.innerHTML=html;
