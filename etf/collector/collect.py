@@ -148,6 +148,89 @@ def naver_index(symbol):
         return []
 
 
+def etf_universe():
+    """국내 주식형 ETF 전체 목록 (네이버 금융 ETF 목록: 국내 시장지수 + 국내 업종/테마)."""
+    js = json.loads(fetch("https://finance.naver.com/api/sise/etfItemList.nhn", enc="euc-kr", referer="https://finance.naver.com/sise/etf.naver"))
+    out = []
+    for it in js["result"]["etfItemList"]:
+        if it.get("etfTabCode") in (1, 2) and re.fullmatch(r"[0-9A-Z]{6}", str(it.get("itemcode") or "")):
+            out.append([it["itemcode"], it.get("itemname") or ""])
+    return out
+
+
+def watch_pass(out, fetched):
+    """관심 종목을 보유한 국내 주식형 ETF 전체를 훑어 일자별 비중을 watch_data.json 에 쌓는다."""
+    from concurrent.futures import ThreadPoolExecutor
+    wpath = os.path.join(HERE, "..", "watch.json")
+    names = json.load(open(wpath, encoding="utf-8")) if os.path.exists(wpath) else []
+    if not names:
+        return
+    dpath = os.path.join(out, "watch_data.json")
+    prev = {}
+    if os.path.exists(dpath):
+        try:
+            prev = json.load(open(dpath, encoding="utf-8"))
+        except Exception:
+            prev = {}
+    try:
+        uni = etf_universe()
+    except Exception as e:
+        uni = prev.get("universe") or []
+        LOG["errors"].append("ETF 전체 목록 실패(이전 목록 사용 %d종): %s" % (len(uni), e))
+    if not uni:
+        return
+    want = set(names)
+    t0 = time.time()
+
+    def one(item):
+        code, nm = item
+        if time.time() - t0 > 1500:  # 25분 넘으면 중단
+            return code, nm, None
+        f = fetched.get(code)
+        if not f:
+            try:
+                html = fetch("https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=" + code, tries=2, timeout=45)
+                cu = js_var(html, "CU_data") or {}
+                rows, asof = [], ""
+                for g in cu.get("grid_data") or []:
+                    n = (g.get("STK_NM_KOR") or "").strip()
+                    asof = max(asof, (g.get("TRD_DT") or "")[:10])
+                    if n in want and g.get("ETF_WEIGHT") is not None:
+                        rows.append([n, round(float(g["ETF_WEIGHT"]), 2), g.get("AGMT_STK_CNT") or 0])
+                if not cu.get("grid_data"):
+                    return code, nm, "empty"
+                f = {"rows": rows, "asof": asof}
+            except Exception:
+                return code, nm, None
+        return code, nm, {"asof": f["asof"], "rows": [r for r in f["rows"] if r[0] in want]}
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        res = list(ex.map(one, uni))
+    failed = [c for c, _, r in res if r is None]
+    ok = [(c, nm, r) for c, nm, r in res if isinstance(r, dict)]
+    cnt = {}
+    for _, _, r in ok:
+        if r["asof"]:
+            cnt[r["asof"]] = cnt.get(r["asof"], 0) + 1
+    if not cnt:
+        LOG["errors"].append("관심 종목: 수집된 ETF 없음")
+        return
+    asof = max(cnt, key=lambda k: cnt[k])
+    stocks = {n: [] for n in names}
+    for c, nm, r in ok:
+        for n, w, sh in r["rows"]:
+            stocks[n].append([c, nm, w, sh, r["asof"]])
+    for n in stocks:
+        stocks[n].sort(key=lambda x: -x[2])
+    day = {"date": asof, "failed": failed, "scanned": len(ok), "stocks": stocks}
+    days = [d for d in (prev.get("days") or []) if d.get("date") != asof] + [day]
+    days.sort(key=lambda d: d["date"])
+    json.dump({"asOf": asof, "collectedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"), "names": names,
+               "universe": uni, "days": days[-40:]}, open(dpath, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    LOG["notes"].append("관심 종목: 국내 주식형 ETF %d종 중 %d종 확인, 실패 %d종, 기준일 %s, %s"
+                        % (len(uni), len(ok), len(failed), asof, ", ".join("%s %d곳" % (n, len(v)) for n, v in stocks.items())))
+
+
 def merge_rows(old, new):
     m = {r[0]: r[1] for r in (old or [])}
     m.update({r[0]: r[1] for r in (new or [])})
@@ -320,6 +403,10 @@ def main():
     LOG["ok"] = True
     LOG["asOf"] = {r["key"]: r["asOf"] for r in result}
     LOG["etfs"] = {e["short"]: [e.get("asOf"), e["total"]] for r in result for e in r["etfs"]}
+    try:
+        watch_pass(a.out, fetched)
+    except Exception as ex:
+        LOG["errors"].append("관심 종목 수집 실패: %s" % ex)
     return finish(a.out, 0)
 
 
