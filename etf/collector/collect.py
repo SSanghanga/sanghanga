@@ -181,10 +181,24 @@ def watch_pass(out, fetched):
         return
     want = set(names)
     t0 = time.time()
+    # 이번 기준일을 이미 훑은 적이 있으면 그때 못 읽은 ETF(와 새로 생긴 ETF)만 다시 읽는다
+    held = (prev.get("days") or []) + ([prev["pending"]] if prev.get("pending") else [])
+    known = set(u[0] for u in (prev.get("universe") or []))
+    expect = max([f.get("asof") or "" for f in fetched.values()] or [""])
+    base = None
+    if expect and prev.get("names") == names:
+        for d in held:
+            if d.get("date") == expect:
+                base = d
+    if base:
+        redo = set(base.get("failed") or []) | set(base.get("stale") or []) | set(u[0] for u in uni if u[0] not in known)
+        todo = [u for u in uni if u[0] in redo]
+    else:
+        todo = list(uni)
 
     def one(item):
         code, nm = item
-        if time.time() - t0 > 900:  # 15분 넘으면 중단
+        if time.time() - t0 > 1500:  # 25분 넘으면 중단
             return code, nm, None
         f = fetched.get(code)
         if not f:
@@ -205,10 +219,10 @@ def watch_pass(out, fetched):
         return code, nm, {"asof": f["asof"], "rows": [r for r in f["rows"] if r[0] in want]}
 
     with ThreadPoolExecutor(max_workers=4) as ex:
-        res = list(ex.map(one, uni))
+        res = list(ex.map(one, todo))
     for _ in range(2):  # 실패한 ETF만 천천히 다시
         bad = [(c, nm) for c, nm, r in res if r is None]
-        if not bad or time.time() - t0 > 900:
+        if not bad or time.time() - t0 > 1500:
             break
         time.sleep(20)
         with ThreadPoolExecutor(max_workers=2) as ex:
@@ -220,35 +234,47 @@ def watch_pass(out, fetched):
     for _, _, r in ok:
         if r["asof"]:
             cnt[r["asof"]] = cnt.get(r["asof"], 0) + 1
-    if not cnt:
+    if base:
+        asof = expect
+    elif cnt:
+        asof = max(cnt, key=lambda k: cnt[k])
+    else:
         LOG["errors"].append("관심 종목: 수집된 ETF 없음")
         return
-    asof = max(cnt, key=lambda k: cnt[k])
+    old = base
+    if not old:
+        for d in held:
+            if d.get("date") == asof:
+                old = d
     stocks = {n: [] for n in names}
     for c, nm, r in ok:
         for n, w, sh in r["rows"]:
             stocks[n].append([c, nm, w, sh, r["asof"]])
-    for n in stocks:
-        stocks[n].sort(key=lambda x: -x[2])
-    # 같은 기준일을 다시 수집한 경우: 이번에 실패한 ETF는 앞선 수집 결과를 그대로 둔다
-    same = [d for d in (prev.get("days") or []) if d.get("date") == asof]
-    if same:
-        old = same[0]
+    # 같은 기준일을 다시 수집한 경우: 이번에 읽지 않았거나 실패한 ETF는 앞선 수집 결과를 그대로 둔다
+    if old:
+        got = set(c for c, _, r in res if r is not None)
         old_failed = set(old.get("failed") or [])
-        keep = set(failed) - old_failed
-        if keep:
-            for n in names:
-                stocks[n] += [x for x in (old.get("stocks", {}).get(n) or []) if x[0] in keep]
-        failed = [c for c in failed if c in old_failed]
+        for n in names:
+            stocks[n] += [x for x in (old.get("stocks", {}).get(n) or []) if x[0] not in got]
+        failed = [c for c in failed if c in old_failed or c not in known]
     for n in stocks:
         stocks[n].sort(key=lambda x: -x[2])
-    day = {"date": asof, "failed": failed, "scanned": len(uni) - len(failed), "stocks": stocks}
-    days = [d for d in (prev.get("days") or []) if d.get("date") != asof] + [day]
+    live = set(u[0] for u in uni)
+    failed = [c for c in failed if c in live]
+    stale = [c for c, _, r in ok if r["asof"] and r["asof"] < asof]  # 아직 전일 자료인 ETF: 다음 실행에서 다시 읽는다
+    day = {"date": asof, "failed": failed, "stale": stale, "scanned": len(uni) - len(failed), "stocks": stocks}
+    days = [d for d in (prev.get("days") or []) if d.get("date") != asof]
+    # 80%도 못 읽은 날은 화면에 내지 않고 보관해 두었다가 다음 실행에서 이어 읽는다
+    partial = bool(days) and day["scanned"] * 10 < len(uni) * 8
+    if not partial:
+        days.append(day)
     days.sort(key=lambda d: d["date"])
-    json.dump({"asOf": asof, "collectedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"), "names": names,
-               "universe": uni, "days": days[-40:]}, open(dpath, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    LOG["notes"].append("관심 종목: 국내 주식형 ETF %d종 중 이번 실행 %d종 확인, 기준일 누적 미확인 %d종, 기준일 %s, %s"
-                        % (len(uni), len(ok), len(failed), asof, ", ".join("%s %d곳" % (n, len(v)) for n, v in stocks.items())))
+    json.dump({"asOf": days[-1]["date"], "collectedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"), "names": names,
+               "universe": uni, "pending": day if partial else None, "days": days[-40:]},
+              open(dpath, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    LOG["notes"].append("관심 종목: 국내 주식형 ETF %d종 중 이번 실행 %d종 확인, 기준일 누적 미확인 %d종, 기준일 %s%s, %s"
+                        % (len(uni), len(ok), len(failed), asof, " (80% 미만이라 화면에는 전일 유지)" if partial else "",
+                           ", ".join("%s %d곳" % (n, len(v)) for n, v in stocks.items())))
 
 
 def merge_rows(old, new):
