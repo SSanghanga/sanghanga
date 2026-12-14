@@ -2,7 +2,10 @@ name: ETF monitor
 
 on:
   schedule:
+    - cron: "17 22 * * 0-4"  # 평일 07:17 KST
     - cron: "5 23 * * 0-4"   # 평일 08:05 KST
+    - cron: "41 23 * * 0-4"  # 평일 08:41 KST (예비)
+    - cron: "13 1 * * 1-5"   # 평일 10:13 KST (예비)
     - cron: "30 9 * * 1-5"   # 평일 18:30 KST
   workflow_dispatch:
   push:
@@ -38,6 +41,7 @@ jobs:
           fi
 
       - name: Collect
+        timeout-minutes: 38
         run: python3 etf/collector/collect.py --out _data
 
       - name: Commit data
