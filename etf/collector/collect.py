@@ -186,9 +186,9 @@ def watch_pass(out, fetched):
     known = set(u[0] for u in (prev.get("universe") or []))
     expect = max([f.get("asof") or "" for f in fetched.values()] or [""])
     base = None
-    if expect and prev.get("names") == names:
-        for d in held:
-            if d.get("date") == expect:
+    if expect:
+        for d in held:  # 관심 종목 목록이 같을 때만 이어 읽는다
+            if d.get("date") == expect and d.get("names") == names:
                 base = d
     if base:
         redo = set(base.get("failed") or []) | set(base.get("stale") or []) | set(u[0] for u in uni if u[0] not in known)
@@ -256,13 +256,14 @@ def watch_pass(out, fetched):
         old_failed = set(old.get("failed") or [])
         for n in names:
             stocks[n] += [x for x in (old.get("stocks", {}).get(n) or []) if x[0] not in got]
-        failed = [c for c in failed if c in old_failed or c not in known]
+        if old.get("names") == names:  # 목록이 바뀐 날은 못 읽은 ETF를 그대로 미확인으로 남겨 다시 읽는다
+            failed = [c for c in failed if c in old_failed or c not in known]
     for n in stocks:
         stocks[n].sort(key=lambda x: -x[2])
     live = set(u[0] for u in uni)
     failed = [c for c in failed if c in live]
     stale = [c for c, _, r in ok if r["asof"] and r["asof"] < asof]  # 아직 전일 자료인 ETF: 다음 실행에서 다시 읽는다
-    day = {"date": asof, "failed": failed, "stale": stale, "scanned": len(uni) - len(failed), "stocks": stocks}
+    day = {"date": asof, "names": names, "failed": failed, "stale": stale, "scanned": len(uni) - len(failed), "stocks": stocks}
     days = [d for d in (prev.get("days") or []) if d.get("date") != asof]
     # 80%도 못 읽은 날은 화면에 내지 않고 보관해 두었다가 다음 실행에서 이어 읽는다
     partial = bool(days) and day["scanned"] * 10 < len(uni) * 8
