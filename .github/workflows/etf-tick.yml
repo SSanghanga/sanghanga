@@ -1,0 +1,63 @@
+name: ETF tick
+
+# GitHub 예약(cron)이 몇 시간씩 늦게 돌아서, 이 작업이 정해진 시각까지 기다렸다가
+# ETF monitor 를 직접 시작시키고 자기 자신을 다시 실행해 이어 간다.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 */4 * * *"   # 사슬이 끊겼을 때 다시 잇는 용도
+
+permissions:
+  actions: write
+
+concurrency:
+  group: etf-tick
+  cancel-in-progress: true
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - name: Wait for next slot and dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'EOF'
+          import datetime as dt, os, subprocess, time
+          KST = dt.timezone(dt.timedelta(hours=9))
+          SLOTS = ["07:10", "07:50", "08:30", "09:30", "10:30", "18:30"]  # 평일 KST
+          MAX_WAIT = 5 * 3600 + 20 * 60
+          now = dt.datetime.now(KST)
+          nxt = None
+          for add in range(8):
+              day = (now + dt.timedelta(days=add)).date()
+              if day.weekday() >= 5:
+                  continue
+              for s in SLOTS:
+                  h, m = map(int, s.split(":"))
+                  t = dt.datetime(day.year, day.month, day.day, h, m, tzinfo=KST)
+                  if t > now + dt.timedelta(seconds=20):
+                      nxt = t
+                      break
+              if nxt:
+                  break
+          wait = (nxt - now).total_seconds()
+          hit = wait <= MAX_WAIT
+          print("now", now, "next", nxt, "wait", int(wait), "hit", hit, flush=True)
+          time.sleep(min(wait, MAX_WAIT))
+
+
+          def run(wf):
+              for _ in range(3):
+                  r = subprocess.run(["gh", "workflow", "run", wf, "--ref", "main", "-R", os.environ["REPO"]])
+                  if r.returncode == 0:
+                      return
+                  time.sleep(20)
+
+
+          if hit:
+              run("etf-monitor.yml")
+          run("etf-tick.yml")
+          EOF
