@@ -40,6 +40,11 @@ jobs:
             git rm -rf . >/dev/null 2>&1 || true
           fi
 
+      - name: Collect prices
+        continue-on-error: true
+        timeout-minutes: 6
+        run: python3 etf/collector/prices.py --out _data
+
       - name: Collect
         timeout-minutes: 38
         run: python3 etf/collector/collect.py --out _data
