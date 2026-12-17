@@ -92,11 +92,19 @@ tbody tr:hover td{background:var(--soft)}
 .empty{color:var(--muted);padding:18px 10px;text-align:center}
 footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:75ch}
 footer a{color:var(--accent)}
+.pages{display:flex;gap:6px;flex-wrap:wrap}
+.pages a{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 14px;font-weight:500;color:var(--muted);text-decoration:none}
+.pages a[aria-current="page"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="top-in">
+    <nav class="pages" aria-label="페이지 이동">
+      <a href="index.html" aria-current="page">액티브 ETF</a>
+      <a href="prices.html#memory">메모리 가격</a>
+      <a href="prices.html#commodity">원자재</a>
+    </nav>
     <div class="brand">
       <h1>액티브 ETF 모니터</h1>
       <span class="stamp" id="stamp">불러오는 중</span>
