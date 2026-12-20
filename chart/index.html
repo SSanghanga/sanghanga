@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>차트 판독실</title>
+<meta name="claude:search" content="국내 주식 종목을 검색하면 일봉 차트와 함께 추세, 이동평균선 위치, 보조지표, 손절·수량 계산을 한 화면에서 점검하는 차트 판독 도구입니다. 시장 폭과 업종 흐름, 조건별 종목 찾기, 기술적 분석 학습 노트 탭이 있습니다. 캔들 차트와 점검표 중심의 밝은 대시보드 화면입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* layout: sticky header(search + tabs) → one of four views: 종목 판독 / 시장 / 후보 찾기 / 책 정리 */
+:root{
+  --bg:#f3f4f1; --panel:#ffffff; --ink:#16201c; --muted:#66706b; --line:#dfe3de; --soft:#eef0ec;
+  --accent:#0e6b5a; --accent-ink:#ffffff; --up:#d2362f; --down:#1d5fd1;
+  --good:#0e6b5a; --good-bg:#e3f1ec; --warn:#9a6200; --warn-bg:#f6ecd6; --bad:#b3261e; --bad-bg:#f8e3e1; --info:#4a5550; --info-bg:#eceeea;
+  --m5:#b8892a; --m20:#c2571a; --m60:#0e6b5a; --m120:#5b4bc4; --m200:#6b6f6c;
+  --sans:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{ color-scheme:dark;
+    --bg:#101513; --panel:#181f1c; --ink:#e7ece8; --muted:#95a09a; --line:#2a332f; --soft:#1f2723;
+    --accent:#4fc3a9; --accent-ink:#06211b; --up:#ff6f66; --down:#6aa2ff;
+    --good:#4fc3a9; --good-bg:#15302a; --warn:#e2b955; --warn-bg:#33290f; --bad:#ff8a80; --bad-bg:#3a1a18; --info:#a3aaa6; --info-bg:#232b27;
+    --m5:#e2b955; --m20:#f0935a; --m60:#4fc3a9; --m120:#a497ff; --m200:#a3aaa6; }
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.55}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px 64px}
+header.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.top-in{max-width:1120px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+h1{font-size:18px;font-weight:700;margin:0;letter-spacing:-.01em}
+.stamp{color:var(--muted);font-size:12px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs a{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 13px;font-weight:500;color:var(--muted);text-decoration:none;white-space:nowrap}
+.tabs a[aria-current="page"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.tabs a.ext{border-style:dashed}
+.search{position:relative;flex:1;min-width:220px;max-width:380px}
+#q{width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+#sug{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:380px;overflow:auto;display:none;z-index:30}
+#sug button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;background:transparent;padding:8px 12px;text-align:left}
+#sug button:hover,#sug button.on{background:var(--soft)}
+#sug small{color:var(--muted)}
+section.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-top:14px;padding:16px}
+h2{font-size:16px;font-weight:700;margin:0 0 4px;text-wrap:balance}
+h3{font-size:14px;font-weight:700;margin:0}
+.sub{color:var(--muted);font-size:12.5px}
+.note{color:var(--muted);font-size:12px;margin:10px 0 0;max-width:80ch}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;padding:5px 11px;color:var(--muted);font-size:13px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12.5px;color:var(--muted)}
+.chip[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);font-weight:600;background:var(--soft)}
+.chip i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--muted)}
+.empty{color:var(--muted);padding:28px 10px;text-align:center}
+/* 종목 머리 */
+.shead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.shead .nm{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.shead .px{font-size:22px;font-weight:600}
+.recent{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+@media (max-width:900px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0;border-top:3px solid var(--info)}
+.card.good{border-top-color:var(--good)} .card.warn{border-top-color:var(--warn)} .card.bad{border-top-color:var(--bad)}
+.card .k{font-size:12px;color:var(--muted)}
+.card .v{font-size:17px;font-weight:700;margin:2px 0 4px;line-height:1.3;text-wrap:balance}
+.card .d{font-size:12.5px;color:var(--muted)}
+.avoid{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.tagx{border-radius:6px;padding:3px 9px;font-size:12.5px;background:var(--info-bg);color:var(--info)}
+.tagx.hit{background:var(--bad-bg);color:var(--bad);font-weight:600}
+/* 차트 */
+#chart{height:560px;width:100%}
+@media (max-width:640px){#chart{height:460px}}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin:8px 0 0;min-height:18px}
+.legend b{color:var(--ink);font-weight:500}
+/* 점검표 */
+details.blk{border:1px solid var(--line);border-radius:10px;margin-top:10px;background:var(--panel)}
+details.blk>summary{list-style:none;cursor:pointer;padding:11px 14px;display:flex;gap:10px;align-items:center}
+details.blk>summary::-webkit-details-marker{display:none}
+details.blk>summary::after{content:"펼치기";margin-left:auto;font-size:12px;color:var(--muted);flex:none}
+details.blk[open]>summary::after{content:"접기"}
+details.blk>div{padding:0 14px 12px}
+.no{flex:none;width:24px;height:24px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:700;font-size:12.5px}
+.badge{flex:none;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;background:var(--info-bg);color:var(--info)}
+.badge.good{background:var(--good-bg);color:var(--good)} .badge.warn{background:var(--warn-bg);color:var(--warn)} .badge.bad{background:var(--bad-bg);color:var(--bad)}
+.ref{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 6px;white-space:nowrap}
+ul.checks{list-style:none;margin:0;padding:0}
+ul.checks li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+ul.checks li:first-child{border-top:0}
+.mk{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:1px;background:var(--info-bg);color:var(--info)}
+.mk.y{background:var(--good-bg);color:var(--good)} .mk.n{background:var(--bad-bg);color:var(--bad)}
+.cl{font-weight:600}
+.cv{font-size:13px}
+.cn{font-size:12.5px;color:var(--muted)}
+.tool{border-top:1px solid var(--line);padding:12px 0}
+.tool:first-child{border-top:0}
+.tool .hd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:4px}
+.tool .fx{font-size:13px;color:var(--muted)}
+.tool .rd{margin:4px 0 2px}
+.tool .tp{font-size:12.5px;color:var(--muted)}
+.tool .tp b{color:var(--warn);font-weight:600}
+.vp{display:grid;gap:1px;margin-top:8px;max-width:420px}
+.vp div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:center;font-size:11px;color:var(--muted)}
+.vp span{display:block;height:7px;border-radius:2px;background:var(--line)}
+.vp .va span{background:var(--m60);opacity:.55} .vp .poc span{background:var(--m60)} .vp .now{color:var(--ink);font-weight:700}
+/* 계산기 */
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:10px}
+.calc label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+.calc input,.calc select{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);width:100%}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.out div{background:var(--soft);border-radius:8px;padding:10px 12px}
+.out .k{font-size:12px;color:var(--muted)} .out .v{font-size:17px;font-weight:700}
+/* 표 */
+.tw{overflow-x:auto}
+.scroll{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:12px;background:var(--panel);position:sticky;top:0;z-index:1}
+th button{border:0;background:transparent;padding:0;font-weight:600;color:var(--muted)}
+td.r,th.r{text-align:right}
+tbody tr:hover td{background:var(--soft)}
+tbody tr.pick{cursor:pointer}
+.ty{display:inline-block;min-width:22px;text-align:center;border-radius:5px;padding:0 6px;font-weight:700;font-size:12px;background:var(--info-bg);color:var(--info)}
+.ty.A{background:var(--good-bg);color:var(--good)} .ty.F{background:var(--bad-bg);color:var(--bad)} .ty.B,.ty.C,.ty.E,.ty.D{background:var(--warn-bg);color:var(--warn)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+@media (max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.grid2>*{min-width:0}
+.mchart{height:340px;width:100%}
+/* 책 정리 */
+.lock{max-width:420px;margin:30px auto;text-align:center}
+.lock input{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);width:100%;margin:12px 0 8px}
+.btn{border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:8px 16px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--accent)}
+.nlayout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:820px){.nlayout{grid-template-columns:minmax(0,1fr)}.ntoc{position:static!important;max-height:240px!important}}
+.ntoc{position:sticky;top:120px;max-height:calc(100vh - 140px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);font-size:13px}
+.ntoc b{display:block;margin:8px 0 2px}
+.ntoc .pt{color:var(--muted);font-size:12px;margin:8px 0 2px}
+.ntoc a{display:block;padding:2px 6px;border-radius:5px;color:var(--ink);text-decoration:none}
+.ntoc a:hover{background:var(--soft)}
+.nbook{font-size:19px;font-weight:700;margin:22px 0 2px}
+.npart{font-size:13px;color:var(--muted);font-weight:600;margin:18px 0 6px;padding-top:10px;border-top:1px solid var(--line)}
+.nch{border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:10px;background:var(--panel);scroll-margin-top:130px}
+.nch h3{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:baseline}
+.nch .one{margin:6px 0 8px;font-weight:500}
+.nch ul{margin:4px 0 0;padding-left:18px}
+.nch li{margin:3px 0}
+.nch .lab{font-size:12px;font-weight:700;color:var(--muted);margin-top:10px}
+.nch .lab.t{color:var(--warn)} .nch .lab.n{color:var(--accent)}
+mark{background:var(--warn-bg);color:inherit;border-radius:3px;padding:0 2px}
+footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <h1>차트 판독실</h1>
+    <div class="search">
+      <input id="q" type="search" placeholder="종목명 또는 코드 검색 (예: 삼성전자, 005930)" aria-label="종목 검색" autocomplete="off">
+      <div id="sug" role="listbox"></div>
+    </div>
+    <nav class="tabs" aria-label="화면 이동">
+      <a href="#stock" data-tab="stock">종목 판독</a>
+      <a href="#market" data-tab="market">시장</a>
+      <a href="#screen" data-tab="screen">후보 찾기</a>
+      <a href="#notes" data-tab="notes">책 정리</a>
+      <a class="ext" href="../etf/index.html">ETF 모니터</a>
+    </nav>
+    <span class="stamp" id="stamp">불러오는 중</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- 종목 판독 -->
+  <div id="v-stock">
+    <section class="panel">
+      <div class="shead" id="shead"><span class="nm">종목을 검색하세요</span></div>
+      <div class="recent" id="recent"></div>
+      <div class="cards" id="cards"></div>
+      <div class="avoid" id="avoid"></div>
+    </section>
+
+    <section class="panel">
+      <div class="row" style="justify-content:space-between">
+        <div class="row">
+          <div class="seg" id="tf" role="group" aria-label="봉 주기"><button data-v="D" aria-pressed="true">일봉</button><button data-v="W" aria-pressed="false">주봉</button></div>
+          <div class="seg" id="rng" role="group" aria-label="기간"><button data-v="60" aria-pressed="false">3개월</button><button data-v="120" aria-pressed="true">6개월</button><button data-v="250" aria-pressed="false">1년</button><button data-v="0" aria-pressed="false">전체</button></div>
+        </div>
+        <label class="sub">보조 창 <select id="subsel" aria-label="보조 창 지표">
+          <option value="rsi">RSI(14)</option><option value="macd">MACD(12·26·9)</option><option value="stoch">스토캐스틱(14·3·3)</option>
+          <option value="adx">DMI·ADX(14)</option><option value="pb">볼린저 %B·밴드폭</option><option value="cci">CCI(20)</option>
+          <option value="obv">OBV</option><option value="rs">상대강도선(종목÷지수)</option></select></label>
+      </div>
+      <div class="row" id="ov" style="margin-top:8px" role="group" aria-label="차트에 겹쳐 볼 선"></div>
+      <div class="legend num" id="legend"></div>
+      <div id="chart"></div>
+      <p class="note">양봉 빨강·음봉 파랑, 모든 판정은 정규장 마감 종가 기준입니다. ▲▼ 표시는 좌우 5봉으로 확정된 스윙 저점·고점이고, 가로 점선은 직전 20일 고가(저항)와 손절 후보입니다. 주봉 화면은 흐름 확인용이며 아래 판독은 일봉으로 계산합니다.</p>
+    </section>
+
+    <section class="panel" id="sec-steps">
+      <h2>일곱 단계 판독</h2>
+      <div class="sub">《차트로 결정한다》 2장의 순서(시장 → 업종 → 상대강도 → 추세·위치 → 진입 → 손절·수량 → 보유·청산)에 이 종목의 오늘 수치를 넣은 결과입니다.</div>
+      <div id="steps"></div>
+    </section>
+
+    <section class="panel">
+      <h2>국면별 점검표</h2>
+      <div class="sub">《지표로 판단한다》 25~29장의 다섯 국면. 지금 자리에 맞는 국면이 먼저 펼쳐집니다.</div>
+      <div id="plays"></div>
+    </section>
+
+    <section class="panel">
+      <h2>손절·수량 계산기</h2>
+      <div class="sub">손절선을 먼저 정하고, 수량은 허용 손실 ÷ 주당 손실폭으로 거꾸로 계산합니다(두 책 공통, B1 4·31장 · B2 3장).</div>
+      <div class="calc">
+        <label>계좌 금액(원)<input id="c-acct" class="num" inputmode="numeric" value="10000000"></label>
+        <label>1회 허용 손실(%)<input id="c-risk" class="num" inputmode="decimal" value="1"></label>
+        <label>매수 상한가(원)<input id="c-entry" class="num" inputmode="numeric"></label>
+        <label>손절 기준<select id="c-stopsel"></select></label>
+        <label>손절가(원)<input id="c-stop" class="num" inputmode="numeric"></label>
+        <label>주당 비용·체결 밀림(원)<input id="c-cost" class="num" inputmode="numeric"></label>
+        <label>목표가(원, 선택)<input id="c-target" class="num" inputmode="numeric"></label>
+      </div>
+      <div class="out" id="c-out"></div>
+      <p class="note" id="c-note"></p>
+    </section>
+
+    <section class="panel">
+      <h2>도구별 판독</h2>
+      <div class="sub">《지표로 판단한다》 5~23장의 도구마다 '오늘 수치 → 책의 읽는 법 → 단골 오독'을 붙였습니다. 같은 종가에서 나온 지표는 다수결로 세지 않습니다.</div>
+      <div id="tools"></div>
+    </section>
+  </div>
+
+  <!-- 시장 -->
+  <div id="v-market" hidden>
+    <section class="panel">
+      <div class="row" style="justify-content:space-between">
+        <h2>시장 국면과 시장 폭</h2>
+        <div class="seg" id="mk" role="group" aria-label="시장"><button data-v="KOSPI" aria-pressed="true">코스피</button><button data-v="KOSDAQ" aria-pressed="false">코스닥</button></div>
+      </div>
+      <div class="cards" id="mcards"></div>
+      <div id="mread" style="margin-top:12px"></div>
+    </section>
+    <section class="panel">
+      <div class="grid2">
+        <div><h3>지수 일봉 · 20·60·200일선</h3><div class="mchart" id="mchart1"></div></div>
+        <div><h3>시장 폭: 평균선 위 종목 비율(%)</h3><div class="mchart" id="mchart2"></div>
+          <div class="legend"><span><i style="display:inline-block;width:10px;height:3px;background:var(--m20);vertical-align:3px"></i> B20</span><span><i style="display:inline-block;width:10px;height:3px;background:var(--m60);vertical-align:3px"></i> B60</span><span><i style="display:inline-block;width:10px;height:3px;background:var(--m200);vertical-align:3px"></i> B200</span></div></div>
+      </div>
+      <p class="note">B20·B60·B200은 해당 시장 보통주 가운데 종가가 20·60·200일 단순이동평균 이상인 종목의 비율입니다. 분모는 그 기간만큼 일봉이 쌓인 종목만 셉니다(B2 11장 기준).</p>
+    </section>
+    <section class="panel">
+      <h2>업종별 흐름</h2>
+      <div class="sub">KIND 업종 분류 기준, 구성 5종목 이상. 수익률은 업종 내 종목의 중앙값입니다. 열 제목을 누르면 정렬됩니다.</div>
+      <div class="tw scroll" id="sectors" style="margin-top:10px;max-height:460px"></div>
+    </section>
+  </div>
+
+  <!-- 후보 찾기 -->
+  <div id="v-screen" hidden>
+    <section class="panel">
+      <h2>후보 찾기</h2>
+      <div class="sub">시장 → 상대강도 → 세 평균선 위치 순으로 좁히는 깔때기(B2 14장 · B1 21장). 목록은 후보일 뿐이고, 종목을 눌러 판독 화면에서 손절선과 수량까지 확인합니다.</div>
+      <div class="row" style="margin-top:12px">
+        <div class="seg" id="f-mk" role="group" aria-label="시장"><button data-v="ALL" aria-pressed="false">전체</button><button data-v="KOSPI" aria-pressed="true">코스피</button><button data-v="KOSDAQ" aria-pressed="false">코스닥</button><button data-v="ETF" aria-pressed="false">ETF</button></div>
+        <label class="sub">20일 평균 거래대금 <select id="f-val"><option value="0">제한 없음</option><option value="20" selected>20억 이상</option><option value="50">50억 이상</option><option value="100">100억 이상</option><option value="500">500억 이상</option></select></label>
+        <label class="sub">60일 수익률 순위 <select id="f-rs"><option value="0">제한 없음</option><option value="50">상위 50%</option><option value="30">상위 30%</option><option value="20">상위 20%</option><option value="10">상위 10%</option></select></label>
+        <button class="chip" id="f-gate" aria-pressed="false">3관문(60일 초과수익 양수 · 20일선 위 · 20억 이상)</button>
+      </div>
+      <div class="row" id="f-type" style="margin-top:8px" role="group" aria-label="저자 유형"></div>
+      <div class="sub" id="f-sum" style="margin-top:10px"></div>
+      <div class="tw scroll" id="f-body" style="margin-top:8px"></div>
+    </section>
+  </div>
+
+  <!-- 책 정리 -->
+  <div id="v-notes" hidden>
+    <section class="panel" id="n-lock">
+      <div class="lock">
+        <h2>책 정리</h2>
+        <p class="sub">두 책 정리 노트는 열람 암호로 잠가 두었습니다. 한 번 입력하면 이 기기에서는 다시 묻지 않습니다.</p>
+        <form id="n-form"><input id="n-pw" type="password" placeholder="열람 암호" aria-label="열람 암호" autocomplete="off"><button class="btn" type="submit">열기</button></form>
+        <p class="sub" id="n-msg"></p>
+      </div>
+    </section>
+    <div id="n-body" hidden>
+      <section class="panel">
+        <div class="row" style="justify-content:space-between">
+          <div><h2>책 정리</h2><div class="sub">《지표로 판단한다》 35장 · 《차트로 결정한다》 32장을 포인트별로 정리했습니다.</div></div>
+          <div class="row"><input id="n-q" type="search" placeholder="노트 안에서 찾기 (예: 다이버전스)" aria-label="노트 검색" style="padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-width:230px">
+          <button class="chip" id="n-key" aria-pressed="false">한 줄 요약만</button></div>
+        </div>
+      </section>
+      <div class="nlayout" style="margin-top:14px">
+        <nav class="ntoc" id="n-toc" aria-label="노트 목차"></nav>
+        <div id="n-main"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p id="foot"></p>
+    <p>시세는 네이버 금융 일봉(수정주가), 종목·업종 목록은 KRX KIND에서 평일 장 마감 뒤 자동으로 수집합니다. 판독 문장은 두 책의 기준을 일봉 수치에 기계적으로 대입한 관찰 결과입니다.</p>
+  </footer>
+</main>
+
+<script src="lib/lightweight-charts.js"></script>
+<script src="js/ind.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
