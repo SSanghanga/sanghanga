@@ -189,7 +189,7 @@ def main():
         typ = None
         if m20 and m60 and m200:
             typ = "".join("1" if c[-1] >= m else "0" for m in (m20, m60, m200))
-        rr = {n: ret(c, n) for n in (20, 60, 120, 250)}
+        rr = {n: ret(c, n) for n in (20, 60, 120, 252)}
         live[code] = {"cur": cur, "mk": mk, "sec": sec, "typ": typ, "ret": rr, "val20": val20}
         rows.append([code, name, mk, sec, c[-1], None if chg is None else round(chg * 100, 2), t[-1], typ,
                      round(val20 / 1e8, 1)])
@@ -210,14 +210,14 @@ def main():
     rs = {}
     for mk in ("KOSPI", "KOSDAQ"):
         pool = [k for k in live if live[k]["mk"] == mk and live[k]["cur"]]
-        for key in (20, 60, 120, 250):
+        for key in (20, 60, 120, 252):
             for k, p in pct_rank(key, pool).items():
                 rs.setdefault(k, {})[key] = p
     for r in rows:
         x = rs.get(r[0], {})
-        r.append([x.get(20), x.get(60), x.get(120), x.get(250)])
+        r.append([x.get(20), x.get(60), x.get(120), x.get(252)])
         rr = live[r[0]]["ret"]
-        r.append([None if rr[n] is None else round(rr[n] * 100, 1) for n in (20, 60, 120, 250)])
+        r.append([None if rr[n] is None else round(rr[n] * 100, 1) for n in (20, 60, 120, 252)])
     rows.sort(key=lambda r: -(r[8] or 0))
 
     with open(os.path.join(a.out, "list.json"), "w", encoding="utf-8") as f:
