@@ -67,11 +67,19 @@
   }
 
   // ── 종목 불러오기·판독 ────────────────────────────
+  function cutTo(o, date) { var t = o.t, k = t.length; while (k > 0 && t[k - 1] > date) k--; if (k === t.length) return o; var r = {}; Object.keys(o).forEach(function (key) { r[key] = Array.isArray(o[key]) ? o[key].slice(0, k) : o[key]; }); return r; }
   function ctxFor(d) {
-    var m = d.market === "KOSDAQ" ? "KOSDAQ" : "KOSPI", mk = S.market, row = S.byCode[d.code] || [];
+    var m = d.market === "KOSDAQ" ? "KOSDAQ" : "KOSPI", mk = S.market, row = S.byCode[d.code] || [], date = d.t[d.t.length - 1], past = S.full && date < S.full.t[S.full.t.length - 1];
     var secs = Object.keys(mk.sectors).filter(function (k) { return mk.sectors[k].r60 != null; }).sort(function (a, b) { return mk.sectors[b].r60 - mk.sectors[a].r60; });
-    var sec = d.market === "ETF" ? null : mk.sectors[d.sector];
-    return { index: mk.index[m], indexName: m === "KOSPI" ? "코스피" : "코스닥", breadth: mk.breadth[m], row: { rs: row[9], ret: row[10] }, sector: sec, sectorRank: sec ? { rank: secs.indexOf(d.sector) + 1, total: secs.length } : null };
+    var sec = d.market === "ETF" || past ? null : mk.sectors[d.sector];
+    var br = mk.breadth[m]; if (past && br) { br = cutTo(br, date); if (br.t.length < 8 || br.t[br.t.length - 1] !== date) br = null; }
+    return { index: past ? cutTo(mk.index[m], date) : mk.index[m], indexName: m === "KOSPI" ? "코스피" : "코스닥", breadth: br, row: past ? {} : { rs: row[9], ret: row[10] }, sector: sec, sectorRank: sec ? { rank: secs.indexOf(d.sector) + 1, total: secs.length } : null, past: past };
+  }
+  function applyAsof() {
+    var f = S.full, n = f.t.length, k = S.asof == null ? n : Math.max(60, Math.min(n, S.asof + 1));
+    if (k >= n) { S.asof = null; S.cur = f; } else { var r = {}; Object.keys(f).forEach(function (key) { r[key] = Array.isArray(f[key]) ? f[key].slice(0, k) : f[key]; }); S.cur = r; }
+    S.R = E.analyze(S.cur, ctxFor(S.cur)); S.reveal = false;
+    renderStock();
   }
   // 미리보기는 종목 자료를 묶음 파일로 싣는다
   var chunks = {};
@@ -83,14 +91,15 @@
   }
   function loadStock(code) {
     if (!S.list) return;
+    if (!S.blindStart) S.blind = false; S.blindStart = false;
     var row = S.byCode[code];
     if (!row) { $("shead").innerHTML = '<span class="nm">' + esc(code) + '</span><span class="sub">목록에 없는 종목입니다. 다른 이름이나 코드로 검색해 보세요.</span>'; return; }
-    $("shead").innerHTML = '<span class="nm">' + esc(row[1]) + '</span><span class="sub">불러오는 중</span>';
+    $("shead").innerHTML = '<span class="nm">' + (S.blind ? "가림 훈련 종목" : esc(row[1])) + '</span><span class="sub">불러오는 중</span>';
     (PREVIEW ? chunkLoad(code) : getJSON(BASE + "d/" + code + ".json")).then(function (d) {
-      S.cur = d; S.R = E.analyze(d, ctxFor(d));
-      var rec = store.get("recent", []).filter(function (c) { return c !== code; }); rec.unshift(code); store.set("recent", rec.slice(0, 10));
-      renderStock();
-    }).catch(function (e) { $("shead").innerHTML = '<span class="nm">' + esc(row[1]) + '</span><span class="sub">' + (PREVIEW ? "이 미리보기에는 거래대금 상위 " + Object.keys(S.list.pmap || {}).length + "종목만 담았습니다. 이 종목은 정식 사이트에서 볼 수 있습니다." : "일봉 자료를 불러오지 못했습니다(" + esc(e.message) + "). 잠시 뒤 다시 시도해 주세요.") + "</span>"; });
+      S.full = d; S.asof = S.nextAsof === "rand" ? randIdx(d.t.length) : null; S.nextAsof = null;
+      if (!S.blind) { var rec = store.get("recent", []).filter(function (c) { return c !== code; }); rec.unshift(code); store.set("recent", rec.slice(0, 10)); }
+      applyAsof();
+    }).catch(function (e) { var bl = S.blind; S.blind = false; $("shead").innerHTML = '<span class="nm">' + (bl ? "가림 훈련 종목" : esc(row[1])) + '</span><span class="sub">' + (PREVIEW ? "이 미리보기에는 거래대금 상위 " + Object.keys(S.list.pmap || {}).length + "종목만 담았습니다. 이 종목은 정식 사이트에서 볼 수 있습니다." : "일봉 자료를 불러오지 못했습니다(" + esc(e.message) + "). 잠시 뒤 다시 시도해 주세요.") + "</span>"; });
   }
 
   function checksHtml(list) {
@@ -103,12 +112,14 @@
 
   function renderStock() {
     var d = S.cur, R = S.R, row = S.byCode[d.code] || [];
-    document.title = d.name + " · 차트 판독실";
+    var hide = S.blind && !S.reveal, past = S.asof != null;
+    document.title = (hide ? "가림 훈련" : d.name) + " · 차트 판독실";
     var n = d.c.length, chg = n > 1 ? (d.c[n - 1] / d.c[n - 2] - 1) * 100 : 0;
-    $("shead").innerHTML = '<span class="nm">' + esc(d.name) + '</span><span class="sub num">' + d.code + " · " + (d.market === "KOSPI" ? "코스피" : d.market === "KOSDAQ" ? "코스닥" : "ETF") + (d.sector && d.market !== "ETF" ? " · " + esc(d.sector) : "") + '</span><span class="px num">' + Math.round(d.c[n - 1]).toLocaleString("ko-KR") + '</span><span class="num ' + cls(chg) + '">' + F.pct(chg, 2) + '</span><span class="sub">' + ts(d.t[n - 1]) + " 종가 기준</span>";
+    $("shead").innerHTML = (hide ? '<span class="nm">가림 훈련 종목</span><span class="sub">종목명과 이후 주가를 가렸습니다</span>' : '<span class="nm">' + esc(d.name) + '</span><span class="sub num">' + d.code + " · " + (d.market === "KOSPI" ? "코스피" : d.market === "KOSDAQ" ? "코스닥" : "ETF") + (d.sector && d.market !== "ETF" ? " · " + esc(d.sector) : "") + '</span>') + '<span class="px num">' + Math.round(d.c[n - 1]).toLocaleString("ko-KR") + '</span><span class="num ' + cls(chg) + '">' + F.pct(chg, 2) + '</span><span class="sub">' + ts(d.t[n - 1]) + " 종가 기준" + (past ? " (과거 시점)" : "") + "</span>";
+    renderAsof();
     var rec = store.get("recent", []);
     $("recent").innerHTML = rec.filter(function (c) { return c !== d.code && S.byCode[c]; }).map(function (c) { return '<a class="chip" href="#s-' + c + '" style="text-decoration:none">' + esc(S.byCode[c][1]) + "</a>"; }).join("");
-    if (!R.ok) { $("cards").innerHTML = '<div class="empty">' + esc(R.msg) + "</div>"; $("avoid").innerHTML = ""; ["steps", "plays", "tools"].forEach(function (x) { $(x).innerHTML = ""; }); drawChart(); return; }
+    if (!R.ok) { $("cards").innerHTML = '<div class="empty">' + esc(R.msg) + "</div>"; $("avoid").innerHTML = ""; $("verdict").innerHTML = ""; $("plan").textContent = ""; ["steps", "plays", "tools"].forEach(function (x) { $(x).innerHTML = ""; }); drawChart(); return; }
 
     // 요약 카드
     var T = R.type, tr = R.trend, P = R.playbooks.filter(function (p) { return p.key === R.primary; })[0], M = R.market, B = R.breadth;
@@ -118,6 +129,10 @@
     if (M) cards.push({ tone: M.bits === "111" || M.bits === "110" ? (B && B.b20 < 40 ? "warn" : "good") : M.bits === "000" || M.bits === "001" ? "bad" : "warn", k: "시장 배경 (" + M.name + ")", v: (M.type.code.length === 1 ? "지수 " + M.type.code + "유형 자리" : "지수 " + M.type.desc), d: B ? "B20 " + F.num(B.b20) + "% · B60 " + F.num(B.b60) + "% · B200 " + F.num(B.b200) + "%" : "" });
     if (M && M.ex[60]) { var e = M.ex[60]; cards.push({ tone: e.x > 0 && T.bits && T.bits[0] ? "good" : e.x < 0 ? "bad" : "warn", k: "상대강도 (60거래일, " + M.name + " 대비)", v: F.pp(e.x), d: "종목 " + F.pct(e.s) + " / 지수 " + F.pct(e.m) + (row[9] && row[9][1] != null ? " · 시장 내 상위 " + F.num(100 - row[9][1], 0) + "%" : "") }); }
     $("cards").innerHTML = cards.map(function (c) { return '<div class="card ' + c.tone + '"><div class="k">' + esc(c.k) + '</div><div class="v">' + esc(c.v) + '</div><div class="d num">' + esc(c.d) + "</div></div>"; }).join("");
+    var V = R.verdict;
+    if (V) $("verdict").innerHTML = '<div class="vd ' + V.tone + '"><div><div class="k">오늘의 판독 결론</div><div class="v">' + esc(V.name) + '</div><div class="d">' + esc(V.why) + '</div></div><div class="vg">' +
+      '<div><div class="k">네 관문 (B1 24장)</div>' + R.gates.map(function (g) { return '<span class="pill ' + (g.pass === true ? "y" : g.pass === false ? "n" : "") + '" title="' + esc(g.value) + '">' + (g.pass === true ? "✓ " : g.pass === false ? "✕ " : "") + esc(g.label) + "</span>"; }).join("") + "</div>" +
+      '<div><div class="k">충돌 시 우선순위 (B1 부록 C)</div>' + R.priority.map(function (g) { return '<span class="pill ' + (g.pass === true ? "y" : g.pass === false ? "n" : "") + '" title="' + esc(g.value) + '">' + (g.pass === true ? "✓ " : g.pass === false ? "✕ " : "") + esc(g.label) + "</span>"; }).join("") + "</div></div></div>";
     var hits = R.avoid.filter(function (a) { return a.hit; });
     $("avoid").innerHTML = '<span class="sub" style="align-self:center">관망 사유 점검 (B2 25장) · 해당 ' + hits.length + '건:</span>' + R.avoid.map(function (a) { return '<span class="tagx ' + (a.hit ? "hit" : "") + '" title="' + esc(a.value) + '">' + (a.hit ? "● " : "") + esc(a.label) + "</span>"; }).join("") + (hits.length ? '<div class="sub num" style="flex-basis:100%">' + hits.map(function (a) { return esc(a.label) + ": " + esc(a.value); }).join(" · ") + "</div>" : "");
 
@@ -153,27 +168,131 @@
   // ── 계산기 ───────────────────────────────────────
   function tick(p) { var u = p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; return Math.round(p / u) * u; }
   function setupCalc() {
-    var R = S.R, d = S.cur, sel = $("c-stopsel");
-    $("c-acct").value = store.get("acct", 10000000); $("c-risk").value = store.get("risk", 1);
-    $("c-entry").value = Math.round(R.close); $("c-cost").value = tick(R.close * 0.005) || 1; $("c-target").value = "";
+    var R = S.R, sel = $("c-stopsel"), P = R.playbooks.filter(function (p) { return p.key === R.primary; })[0];
+    $("c-acct").value = store.get("acct", 10000000); $("c-risk").value = store.get("risk", 1); $("c-wcap").value = store.get("wcap", 15); $("c-gap").value = store.get("gap", 5); $("c-hold").value = store.get("hold", 5);
+    $("c-entry").value = tick(R.close * 1.007); $("c-cost").value = tick(R.close * 0.005) || 1;
     sel.innerHTML = R.stops.map(function (s, k) { return '<option value="' + k + '">' + esc(s.label) + " " + Math.round(s.price).toLocaleString("ko-KR") + " (" + F.pct(s.dist) + ")</option>"; }).join("") + '<option value="x">직접 입력</option>';
     $("c-stop").value = R.stops.length ? tick(R.stops[0].price) : "";
+    var e = +$("c-entry").value, st = +$("c-stop").value, co = +$("c-cost").value;
+    $("c-target").value = P && P.target && P.target > e ? tick(P.target) : (st ? tick(e + co + 2 * (e - st + co)) : "");
     calc();
   }
   function calc() {
     var R = S.R, d = S.cur; if (!R || !R.ok) return;
     function v(id) { return parseFloat(String($(id).value).replace(/,/g, "")) || 0; }
-    var acct = v("c-acct"), risk = v("c-risk"), entry = v("c-entry"), stop = v("c-stop"), cost = v("c-cost"), target = v("c-target");
-    store.set("acct", acct); store.set("risk", risk);
-    var out = $("c-out"), note = $("c-note");
-    if (!(entry > 0 && stop > 0 && stop < entry)) { out.innerHTML = ""; note.textContent = "손절가는 매수 상한가보다 낮아야 합니다. 손절선을 적을 수 없는 자리라면 거래를 보류하는 것이 두 책의 공통 원칙입니다."; return; }
-    var per = entry - stop + cost, budget = acct * risk / 100, qRisk = Math.floor(budget / per), qCash = Math.floor(acct / entry);
+    var acct = v("c-acct"), risk = v("c-risk"), wcap = v("c-wcap"), gap = v("c-gap"), hold = Math.round(v("c-hold")) || 5, entry = v("c-entry"), stop = v("c-stop"), cost = v("c-cost"), target = v("c-target");
+    store.set("acct", acct); store.set("risk", risk); store.set("wcap", wcap); store.set("gap", gap); store.set("hold", hold);
+    var out = $("c-out"), note = $("c-note"); S.calc = null;
+    if (!(entry > 0 && stop > 0 && stop < entry)) { out.innerHTML = ""; note.textContent = "손절가는 매수 상한가보다 낮아야 합니다. 손절선을 적을 수 없는 자리라면 거래를 보류하는 것이 두 책의 공통 원칙입니다."; renderPlan(); renderOutcome(); return; }
+    var per = entry - stop + cost, budget = acct * risk / 100, qRisk = Math.floor(budget / per), qW = Math.floor(acct * wcap / 100 / entry), qCash = Math.floor(acct / entry);
     var n = d.v.length, av = 0, c = 0; for (var k = Math.max(0, n - 20); k < n; k++) { av += d.v[k]; c++; } av /= c;
-    var qLiq = Math.floor(av * 0.01), q = Math.max(0, Math.min(qRisk, qCash, qLiq)), lim = q === qRisk ? "허용 손실" : q === qCash ? "현금" : "유동성";
-    var cells = [["허용 손실 금액", Math.round(budget).toLocaleString("ko-KR") + "원"], ["주당 예상 손실폭", Math.round(per).toLocaleString("ko-KR") + "원 (" + F.num(per / entry * 100) + "%)"], ["최대 수량", q.toLocaleString("ko-KR") + "주"], ["투입 금액", Math.round(q * entry).toLocaleString("ko-KR") + "원 (계좌의 " + F.num(q * entry / acct * 100, 0) + "%)"], ["손절 시 예상 손실", Math.round(q * per).toLocaleString("ko-KR") + "원"]];
-    if (target > entry) { var rr = (target - entry - cost) / per; cells.push(["계획 손익비", "1 : " + F.num(rr, 2)]); cells.push(["손익분기 승률", F.num(100 / (1 + rr), 0) + "%"]); }
+    var qLiq = Math.floor(av * 0.01), q = Math.max(0, Math.min(qRisk, qW, qCash, qLiq)), lim = q === qRisk ? "허용 손실" : q === qW ? "종목 비중" : q === qCash ? "현금" : "유동성";
+    var gapPx = stop * (1 - gap / 100), shockPer = entry - gapPx + cost, shock = q * shockPer, rr = target > entry ? (target - entry - cost) / per : null;
+    var L = function (x) { return Math.round(x).toLocaleString("ko-KR"); };
+    var cells = [["허용 손실 금액", L(budget) + "원"], ["주당 예상 손실폭", L(per) + "원 (" + F.num(per / entry * 100) + "%)"], ["최종 수량 (4중 한도의 최솟값)", L(q) + "주"], ["투입 금액", L(q * entry) + "원 (계좌의 " + F.num(q * entry / acct * 100, 0) + "%)"], ["통상 예상 손실", L(q * per) + "원"], ["시가 갭 충격 손실", L(shock) + "원 (계좌의 " + F.num(shock / acct * 100, 2) + "%)"]];
+    if (rr != null) { cells.push(["계획 손익비", "1 : " + F.num(rr, 2)]); cells.push(["손익분기 승률", F.num(100 / (1 + rr), 0) + "%"]); }
     out.innerHTML = cells.map(function (x) { return '<div><div class="k">' + x[0] + '</div><div class="v num">' + x[1] + "</div></div>"; }).join("");
-    note.textContent = "세 한도 중 가장 작은 수량을 씁니다 — 허용 손실 " + qRisk.toLocaleString("ko-KR") + "주 · 현금 " + qCash.toLocaleString("ko-KR") + "주 · 유동성(20일 평균 거래량의 1%로 가정) " + qLiq.toLocaleString("ko-KR") + "주. 이번에는 '" + lim + "' 한도가 수량을 정했습니다. 다음 날 시초가가 매수 상한가 위로 뜨면 수량을 억지로 맞추지 않고 보냅니다. 갭 하락·미체결 때 실제 손실은 계획보다 커질 수 있습니다.";
+    note.textContent = "4중 한도 — 허용 손실 " + L(qRisk) + "주 · 종목 비중 " + L(qW) + "주 · 현금 " + L(qCash) + "주 · 유동성(20일 평균 거래량의 1%로 가정) " + L(qLiq) + "주. 이번에는 '" + lim + "' 한도가 수량을 정했습니다. 충격 손실은 손절가보다 " + F.num(gap, 0) + "% 아래(" + L(gapPx) + "원)에서 시가가 시작한다고 가정한 값입니다. 통상 손실 옆에 나란히 적어 두고, 감당이 안 되면 수량을 더 줄입니다. 수량을 늘리려고 손절선을 끌어올리지 않습니다.";
+    S.calc = { acct: acct, risk: risk, entry: entry, stop: stop, cost: cost, target: target, hold: hold, q: q, per: per, budget: budget, rr: rr, lim: lim, shock: shock, stopLabel: ($("c-stopsel").selectedOptions[0] || {}).textContent || "직접 입력" };
+    renderPlan(); renderOutcome();
+  }
+
+  // ── 매매계획서·관망 계획서 초안(B1 표 24-4 8항목 · B2 26장 세 시나리오 · B2 표 25-7) ──
+  function buildPlan() {
+    var R = S.R, d = S.cur, K = S.calc, V = R.verdict, P = R.playbooks.filter(function (p) { return p.key === R.primary; })[0], M = R.market, B = R.breadth, W = R.weekly, pl = R.plan || {};
+    var L = function (x) { return Math.round(x).toLocaleString("ko-KR"); }, nm = S.blind && !S.reveal ? "가림 훈련 종목" : d.name + "(" + d.code + ")", o = [];
+    o.push("[" + nm + "] " + ts(R.date) + " 마감 기준 · 판독 결론: " + V.name);
+    o.push("");
+    if (!P || !P.signal) {
+      o.push("■ 관망 계획서");
+      o.push("· 관찰 사실: " + R.trend.name + ", " + (R.type.code.length === 1 ? R.type.name : R.type.name) + (R.type.days ? " " + R.type.days + "거래일째" : "") + (W && W.ok ? ", " + W.name : ""));
+      o.push("· 관망 이유: " + (P ? (pl.miss && pl.miss.length ? "미충족 — " + pl.miss.join(" / ") : V.why) : R.primaryWhy));
+      o.push("· 재검토 조건: " + (P ? (pl.miss && pl.miss.length ? "다음이 마감 종가로 확인될 때 — " + pl.miss.join(" / ") : "관망 사유가 해소될 때") : "고점·저점 구조가 다시 정리되고 다섯 국면 가운데 하나의 배경이 갖춰질 때"));
+      o.push("· 위험 검토: " + (R.stops[0] ? "손절 후보 " + R.stops[0].label + " " + F.won(R.stops[0].price) + " (" + F.pct(R.stops[0].dist) + ")" : "종가 아래에 적을 손절선이 없음 → 수량 계산 불가"));
+      o.push("· 결론: 조건 충족 전에는 주문하지 않는다. 관망으로 피한 손실과 놓친 수익을 모두 기록한다.");
+      if (!P) return o.join("\n");
+      o.push(""); o.push("— 아래는 조건이 채워졌을 때 쓸 계획서 초안 —"); o.push("");
+    }
+    o.push("■ 8항목 매매 점검·기록표 (1~7 주문 전 작성·잠금, 8은 종료 후)");
+    o.push("1) 장세·차트 주기: " + (M ? M.name + " " + (M.type.code.length === 1 ? M.type.code + "유형 자리" : M.type.desc) + (B ? ", B20 " + F.num(B.b20) + "%" : "") : "시장 자료 없음") + " / " + (W && W.ok ? W.name : "주봉 자료 부족") + " / 판정은 일봉");
+    o.push("2) 지표 선택·역할: 주가 창 " + pl.roles[0] + " / 거래량 " + pl.roles[1] + " / 보조 창 " + pl.roles[2]);
+    o.push("3) 관찰·신호 확정: 종가 " + F.won(R.close) + " · 충족 — " + (pl.met.length ? pl.met.join(", ") : "없음") + (pl.miss.length ? " · 미충족 — " + pl.miss.join(", ") : ""));
+    o.push("4) 매수·관망 조건: 가설 '" + pl.hypothesis + "' · 방아쇠 " + pl.roles[3] + (K ? " · 다음 거래일 지정가 상한 " + L(K.entry) + "원(넘으면 수량을 줄여 따라붙지 않고 보냄)" : ""));
+    if (K) {
+      o.push("5) 손절·익절·기간 손절: 손절 " + L(K.stop) + "원(" + K.stopLabel.replace(/\s*\(.*$/, "") + ", 무효화: " + pl.invalid + ")" + (K.target > K.entry ? " · 목표 " + L(K.target) + "원(계획 손익비 1:" + F.num(K.rr, 2) + ", 필요 승률 " + F.num(100 / (1 + K.rr), 0) + "%)" : " · 목표가 미정") + " · " + K.hold + "거래일 정체 시 기간 손절");
+      o.push("6) 허용 손실·수량: 계좌 " + L(K.acct) + "원 × " + K.risk + "% = " + L(K.budget) + "원 ÷ 주당 " + L(K.per) + "원 → " + L(K.q) + "주(" + K.lim + " 한도), 투입 " + L(K.q * K.entry) + "원 · 통상 손실 " + L(K.q * K.per) + "원 / 갭 충격 손실 " + L(K.shock) + "원");
+    } else { o.push("5) 손절·익절·기간 손절: 손절선을 적을 수 없음 → 보류"); o.push("6) 허용 손실·수량: 계산 불가"); }
+    o.push("7) 최종 주문·미체결 관리: 주문 직전 재점검 → 지정가 제출 → 부분 체결 시 잔량 취소 확인, 미체결은 다음 날 자동 연장하지 않음");
+    o.push("8) 사후 복기(종료 후 작성): 실현 손익 / 사전 규칙 준수 여부 / 시나리오 평가 / 다음 개선점");
+    o.push("");
+    o.push("■ 세 시나리오");
+    o.push("· 상승: 가설 유지 → 보유, 추적 손절 재검토(샹들리에 " + F.won(R.levels.chand) + ", 20일선 " + F.won(R.levels.ma20) + ")");
+    o.push("· 횡보: " + (K ? K.hold : 5) + "거래일 안에 후속 움직임이 없으면 기준 시점에 재평가 → 기간 손절");
+    o.push("· 하락: " + (K ? L(K.stop) + "원" : "손절선") + " 이탈 시 계획대로 손절, 당일 재진입 금지");
+    return o.join("\n");
+  }
+  function renderPlan() { var R = S.R; if (!R || !R.ok || !R.verdict) { $("plan").textContent = ""; return; } $("plan").textContent = buildPlan(); $("plan-msg").textContent = ""; }
+
+  // ── 기준일 이동·가림 훈련(B1 34장 · B2 31장) ──────────────────
+  function viewTo(k) { var f = S.full, n = Math.min(f.t.length, k), r = {}; Object.keys(f).forEach(function (key) { r[key] = Array.isArray(f[key]) ? f[key].slice(0, n) : f[key]; }); return r; }
+  function renderAsof() {
+    var f = S.full, n = f.t.length, i = S.asof == null ? n - 1 : S.asof, past = S.asof != null;
+    $("asof").innerHTML = '<span class="sub">판독 기준일</span>' +
+      '<button class="chip" data-a="-20">◀ 20일</button><button class="chip" data-a="-5">◀ 5일</button><button class="chip" data-a="-1">◀ 1일</button>' +
+      '<b class="num">' + ts(f.t[i]) + "</b>" +
+      '<button class="chip" data-a="1"' + (past ? "" : " disabled") + ">다음 봉 열기 ▶</button>" + '<button class="chip" data-a="last"' + (past ? "" : " disabled") + ">최신으로</button>" +
+      '<button class="chip" data-a="rand">이 종목 무작위 과거 시점</button><button class="chip" data-a="blind" aria-pressed="' + (S.blind ? "true" : "false") + '">가림 훈련: 무작위 종목·시점</button>' +
+      (past ? '<span class="sub" style="flex-basis:100%">과거 시점에서는 그날까지의 일봉만으로 다시 판독합니다. 업종 비교와 시장 내 순위는 당시 자료가 없어 빠지고, 시장 폭은 최근 약 1년 범위에서만 나옵니다.</span>' : "");
+    if (!renderAsof.bound) {
+      renderAsof.bound = true;
+      $("asof").addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b || b.disabled) return; var a = b.dataset.a, f = S.full, n = f.t.length, cur = S.asof == null ? n - 1 : S.asof;
+        if (a === "last") { S.asof = null; S.blind = false; }
+        else if (a === "rand") { S.asof = randIdx(n); }
+        else if (a === "blind") { startBlind(); return; }
+        else { S.asof = cur + (+a); if (S.asof >= n - 1) S.asof = null; }
+        applyAsof();
+      });
+      $("outcome").addEventListener("click", function (e) { if (e.target.closest("button")) { S.reveal = true; renderStock(); } });
+      $("plan-copy").addEventListener("click", function () {
+        var txt = $("plan").textContent, done = function (ok) { $("plan-msg").textContent = ok ? "복사했습니다." : "복사가 막혀 있습니다. 아래 글을 직접 선택해 복사해 주세요."; };
+        try { navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { done(false); }); } catch (err) { done(false); }
+      });
+    }
+  }
+  function randIdx(n) { var lo = Math.min(n - 30, 260), hi = n - 26; return hi <= lo ? Math.max(60, n - 30) : lo + Math.floor(Math.random() * (hi - lo)); }
+  function startBlind() {
+    var pool = S.list.rows.filter(function (r) { return r[2] !== "ETF" && r[8] >= 50 && (!PREVIEW || (S.list.pmap || {})[r[0]] != null); });
+    if (!pool.length) return;
+    var r = pool[Math.floor(Math.random() * pool.length)];
+    S.blindStart = true; S.blind = true; S.nextAsof = "rand"; loadStock(r[0]);
+  }
+  function renderOutcome() {
+    var el = $("outcome"), f = S.full; if (!f || S.asof == null) { el.innerHTML = ""; el.hidden = true; return; }
+    el.hidden = false;
+    var i = S.asof, n = f.t.length, K = S.calc, fw = Math.min(20, n - 1 - i);
+    if (!S.reveal) { el.innerHTML = '<h2>이후 결과</h2><div class="sub">다음 봉을 열기 전에 위 계산기에서 매수 상한·손절·목표·수량(또는 관망)을 먼저 정해 잠급니다. 계획을 적은 뒤 결과를 엽니다.</div><p><button class="btn">결과 열기 (이후 ' + fw + "거래일)</button></p>"; return; }
+    var hi = -Infinity, lo = Infinity, k; for (k = i + 1; k <= i + fw; k++) { if (f.h[k] > hi) hi = f.h[k]; if (f.l[k] < lo) lo = f.l[k]; }
+    var c0 = f.c[i], rows = [["종목", f.name + " (" + f.code + ")"], ["판단 시점", ts(f.t[i]) + " 종가 " + Math.round(c0).toLocaleString("ko-KR")], ["이후 " + fw + "거래일", "최고 " + F.pct((hi / c0 - 1) * 100) + " / 최저 " + F.pct((lo / c0 - 1) * 100) + " / 마지막 종가 " + F.pct((f.c[i + fw] / c0 - 1) * 100)]];
+    var msg = "";
+    if (K && fw >= 1) {
+      var o1 = f.o[i + 1];
+      if (o1 > K.entry) msg = "다음 날 시가 " + Math.round(o1).toLocaleString("ko-KR") + "원이 매수 상한 " + Math.round(K.entry).toLocaleString("ko-KR") + "원보다 높게 시작 → 계획대로면 보냅니다(미체결).";
+      else {
+        var buy = o1, res = null;
+        for (k = i + 1; k <= i + fw && !res; k++) {
+          var day = k - i, sHit = f.l[k] <= K.stop, tHit = K.target > buy && f.h[k] >= K.target;
+          if (sHit) res = { d: day, px: Math.min(f.o[k], K.stop), why: tHit ? "같은 봉에서 손절가·목표가 모두 닿음 — 순서를 알 수 없어 손절로 처리" : (f.o[k] < K.stop ? "시가 갭 하락으로 손절가 아래 체결" : "손절") };
+          else if (tHit) res = { d: day, px: Math.max(f.o[k], K.target), why: "목표가 도달" };
+          else if (day >= K.hold && k + 1 <= i + fw) res = { d: day + 1, px: f.o[k + 1], why: K.hold + "거래일 정체 → 다음 날 시가 기간 손절" };
+        }
+        if (!res) res = { d: fw, px: f.c[i + fw], why: "관찰 구간 끝까지 보유(미청산 평가)" };
+        var pnl = res.px - buy - K.cost, R1 = pnl / K.per;
+        msg = "시가 " + Math.round(buy).toLocaleString("ko-KR") + "원 체결 가정 → " + res.d + "일째 " + res.why + " (" + Math.round(res.px).toLocaleString("ko-KR") + "원). 주당 " + (pnl >= 0 ? "+" : "") + Math.round(pnl).toLocaleString("ko-KR") + "원, 허용 손실 대비 " + (R1 >= 0 ? "+" : "") + F.num(R1, 2) + "배" + (K.q ? ", " + K.q.toLocaleString("ko-KR") + "주 기준 " + (pnl >= 0 ? "+" : "") + Math.round(pnl * K.q).toLocaleString("ko-KR") + "원" : "") + ".";
+      }
+    } else if (!K) msg = "손절선을 적지 않아 계획 결과는 계산하지 않았습니다(관망 선택).";
+    rows.push(["내 계획대로였다면", msg]);
+    el.innerHTML = '<h2>이후 결과</h2><div class="tw"><table><tbody>' + rows.map(function (r) { return "<tr><th>" + r[0] + '</th><td style="white-space:normal">' + esc(r[1]) + "</td></tr>"; }).join("") + '</tbody></table></div><p class="note">한 번의 결과로 판단의 질을 정하지 않습니다. 손익과 별개로 "적어 둔 규칙을 지켰는가"를 따로 채점하고, 계획대로 난 손실과 계획 없이 난 이익을 구분합니다. 일봉 안에서 고가와 저가 중 무엇이 먼저였는지는 알 수 없어 불리한 쪽으로 계산했습니다.</p>';
   }
 
   // ── 차트 ─────────────────────────────────────────
@@ -383,7 +502,7 @@
     seg("rng", function (v) { S.rng = +v; drawChart(); });
     $("subsel").addEventListener("change", function () { S.sub = this.value; store.set("sub", S.sub); drawChart(); });
     $("ov").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; S.ov[b.dataset.k] = !S.ov[b.dataset.k]; store.set("ov", S.ov); drawOvChips(); drawChart(); });
-    ["c-acct", "c-risk", "c-entry", "c-stop", "c-cost", "c-target"].forEach(function (id) { $(id).addEventListener("input", calc); });
+    ["c-acct", "c-risk", "c-wcap", "c-gap", "c-hold", "c-entry", "c-stop", "c-cost", "c-target"].forEach(function (id) { $(id).addEventListener("input", calc); });
     $("c-stopsel").addEventListener("change", function () { var k = this.value; if (k !== "x" && S.R.stops[k]) $("c-stop").value = tick(S.R.stops[k].price); calc(); });
     $("c-stop").addEventListener("input", function () { $("c-stopsel").value = "x"; });
     seg("mk", function (v) { S.mk = v; renderMarket(); });
