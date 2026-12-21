@@ -141,6 +141,15 @@ tbody tr.pick{cursor:pointer}
 .lock input{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);width:100%;margin:12px 0 8px}
 .btn{border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:8px 16px;font-weight:600}
 .btn.ghost{background:transparent;color:var(--accent)}
+.asof{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.asof button.chip{cursor:pointer;color:var(--ink)}.asof button.chip:disabled{opacity:.4;cursor:default}.asof button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.vd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:14px;border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:10px;padding:12px 14px;margin-top:14px}
+.vd.good{border-left-color:var(--accent)}.vd.bad{border-left-color:#b3261e}.vd.warn{border-left-color:#c58a00}
+.vd .k{font-size:12px;color:var(--muted)}.vd .v{font-size:18px;font-weight:700;margin:2px 0}.vd .d{font-size:13px;color:var(--muted)}
+.vd .vg{display:grid;gap:8px}.vd .pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;margin:3px 4px 0 0;color:var(--muted)}
+.vd .pill.y{border-color:var(--accent);color:var(--accent)}.vd .pill.n{border-color:#b3261e;color:#b3261e;background:rgba(179,38,30,.07)}
+@media (max-width:760px){.vd{grid-template-columns:minmax(0,1fr)}}
+.plan{white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font:inherit;font-size:13.5px;line-height:1.7;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0 0}
 .nlayout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;align-items:start}
 @media (max-width:820px){.nlayout{grid-template-columns:minmax(0,1fr)}.ntoc{position:static!important;max-height:240px!important}}
 .ntoc{position:sticky;top:120px;max-height:calc(100vh - 140px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);font-size:13px}
@@ -187,6 +196,8 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
     <section class="panel">
       <div class="shead" id="shead"><span class="nm">종목을 검색하세요</span></div>
       <div class="recent" id="recent"></div>
+      <div class="asof" id="asof"></div>
+      <div id="verdict"></div>
       <div class="cards" id="cards"></div>
       <div class="avoid" id="avoid"></div>
     </section>
@@ -222,7 +233,7 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
 
     <section class="panel">
       <h2>손절·수량 계산기</h2>
-      <div class="sub">손절선을 먼저 정하고, 수량은 허용 손실 ÷ 주당 손실폭으로 거꾸로 계산합니다(두 책 공통, B1 4·31장 · B2 3장).</div>
+      <div class="sub">손절선을 먼저 정하고, 수량은 허용 손실 ÷ 주당 손실폭으로 거꾸로 계산합니다. 최종 수량은 네 한도(허용 손실·종목 비중·현금·유동성) 가운데 가장 작은 값입니다(B1 4·31장 · B2 3장). 매수 상한은 종가 +0.7%로 넣어 두었습니다 — 책 사례는 +0.5~0.9%이고, 상한을 넘겨 시작하면 따라붙지 않습니다.</div>
       <div class="calc">
         <label>계좌 금액(원)<input id="c-acct" class="num" inputmode="numeric" value="10000000"></label>
         <label>1회 허용 손실(%)<input id="c-risk" class="num" inputmode="decimal" value="1"></label>
@@ -231,9 +242,20 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
         <label>손절가(원)<input id="c-stop" class="num" inputmode="numeric"></label>
         <label>주당 비용·체결 밀림(원)<input id="c-cost" class="num" inputmode="numeric"></label>
         <label>목표가(원, 선택)<input id="c-target" class="num" inputmode="numeric"></label>
+        <label>단일 종목 비중 한도(%)<input id="c-wcap" class="num" inputmode="decimal" value="15"></label>
+        <label>갭 충격 가정(손절가 대비 −%)<input id="c-gap" class="num" inputmode="decimal" value="5"></label>
+        <label>기간 손절(거래일)<input id="c-hold" class="num" inputmode="numeric" value="5"></label>
       </div>
       <div class="out" id="c-out"></div>
       <p class="note" id="c-note"></p>
+    </section>
+
+    <section class="panel" id="outcome" hidden></section>
+
+    <section class="panel">
+      <div class="row" style="justify-content:space-between"><h2>매매계획서 초안</h2><span class="row"><span class="sub" id="plan-msg" role="status"></span><button class="btn ghost" id="plan-copy" type="button">복사</button></span></div>
+      <div class="sub">《지표로 판단한다》 24장의 8항목 점검·기록표와 《차트로 결정한다》 26장의 세 시나리오 틀에 오늘 판독과 위 계산기 숫자를 채웠습니다. 조건이 덜 찼으면 25장의 관망 계획서가 먼저 나옵니다. 1~7번은 주문 전에 잠그고 8번만 끝난 뒤에 씁니다.</div>
+      <pre class="plan" id="plan"></pre>
     </section>
 
     <section class="panel">
@@ -319,6 +341,7 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
 <script src="lib/lightweight-charts.js"></script>
 <script src="js/ind.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/engine2.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
