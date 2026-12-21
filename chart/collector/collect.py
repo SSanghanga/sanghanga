@@ -103,7 +103,11 @@ def main():
     a = ap.parse_args()
     os.makedirs(os.path.join(a.out, "d"), exist_ok=True)
     now = dt.datetime.utcnow() + dt.timedelta(hours=9)
-    end = now.strftime("%Y%m%d")
+    # 정규장 마감(15:30) 전에는 오늘 봉이 미완성이다. 두 책 모두 완성 종가로만 판정하므로 어제까지만 받는다.
+    if now.hour * 60 + now.minute < 15 * 60 + 40:
+        end = (now - dt.timedelta(days=1)).strftime("%Y%m%d")
+    else:
+        end = now.strftime("%Y%m%d")
     start = (now - dt.timedelta(days=int(365 * YEARS))).strftime("%Y%m%d")
 
     uni = {}  # code -> [name, market, sector]
