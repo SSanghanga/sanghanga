@@ -434,20 +434,41 @@
     }
     var minVal = +$("f-val").value, top = +$("f-rs").value, gate = $("f-gate").getAttribute("aria-pressed") === "true", types = Object.keys(S.ftypes).filter(function (k) { return S.ftypes[k]; });
     var ir = { KOSPI: idxRet("KOSPI", 60), KOSDAQ: idxRet("KOSDAQ", 60) };
+    // 상대강도 분류: 소속 시장 지수 대비·업종(구성 종목 수익률 중앙값) 대비 초과수익률
+    var per = S.fper || 60, pk = { 20: 0, 60: 1, 120: 2, 252: 3 }[per], ip = { KOSPI: idxRet("KOSPI", per), KOSDAQ: idxRet("KOSDAQ", per) }, secs = S.market.sectors || {};
+    function exM(r) { var b = ip[r[2] === "KOSDAQ" ? "KOSDAQ" : "KOSPI"], x = r[10][pk]; return x == null || b == null ? null : x - b; }
+    function exS(r) { if (r[2] === "ETF" || per === 252) return null; var q = secs[r[3]], x = r[10][pk]; return !q || q["r" + per] == null || x == null ? null : x - q["r" + per]; }
+    var sel = $("f-sec");
+    if (!sel.options.length) {
+      var cnt = {}; S.list.rows.forEach(function (r) { if (r[2] !== "ETF" && r[3]) cnt[r[3]] = (cnt[r[3]] || 0) + 1; });
+      sel.innerHTML = '<option value="">업종 전체</option>' + Object.keys(cnt).sort(function (a, b) { var x = secs[a] && secs[a].r60, y = secs[b] && secs[b].r60; return (y == null ? -1e9 : y) - (x == null ? -1e9 : x); }).map(function (k) { return '<option value="' + esc(k) + '">' + esc(k) + " (" + cnt[k] + (secs[k] && secs[k].r60 != null ? " · 60일 " + F.pct(secs[k].r60) : "") + ")</option>"; }).join("");
+    }
+    var fcls = S.fcls || "all", fsec = sel.value;
     var rows = S.list.rows.filter(function (r) {
       if (S.fmk !== "ALL" && r[2] !== S.fmk) return false;
       if (r[8] < minVal) return false;
       if (types.length && types.indexOf(r[7]) < 0) return false;
       if (top && (r[9][1] == null || 100 - r[9][1] > top)) return false;
+      if (fsec && r[3] !== fsec) return false;
+      if (fcls !== "all") {
+        var a = exM(r), b = exS(r);
+        if (fcls === "mkt" && !(a > 0)) return false;
+        if (fcls === "sec" && !(b > 0)) return false;
+        if (fcls === "both" && !(a > 0 && b > 0)) return false;
+        if (fcls === "mktonly" && !(a > 0 && b != null && b <= 0)) return false;
+        if (fcls === "seconly" && !(b > 0 && a != null && a <= 0)) return false;
+        if (fcls === "weak" && !(a != null && a <= 0 && b != null && b <= 0)) return false;
+      }
       if (gate) { var base = ir[r[2] === "KOSDAQ" ? "KOSDAQ" : "KOSPI"]; if (r[10][1] == null || base == null || r[10][1] - base <= 0 || !r[7] || r[7][0] !== "1" || r[8] < 20) return false; }
       return true;
     });
-    var so = S.fsort, get = { name: function (r) { return r[1]; }, close: function (r) { return r[4]; }, chg: function (r) { return r[5]; }, r20: function (r) { return r[10][0]; }, r60: function (r) { return r[10][1]; }, r120: function (r) { return r[10][2]; }, rs: function (r) { return r[9][1]; }, val: function (r) { return r[8]; }, type: function (r) { return r[7] || ""; } }[so.k];
+    var so = S.fsort, get = { name: function (r) { return r[1]; }, close: function (r) { return r[4]; }, chg: function (r) { return r[5]; }, r20: function (r) { return r[10][0]; }, r60: function (r) { return r[10][1]; }, r120: function (r) { return r[10][2]; }, rs: function (r) { return r[9][1]; }, exm: exM, exs: exS, val: function (r) { return r[8]; }, type: function (r) { return r[7] || ""; } }[so.k];
     rows.sort(function (a, b) { var x = get(a), y = get(b); if (x == null) return 1; if (y == null) return -1; return (typeof x === "string" ? x.localeCompare(y) : x - y) * so.dir; });
-    $("f-sum").textContent = rows.length.toLocaleString("ko-KR") + "종목 (" + ts(S.list.asof) + " 종가 기준)" + (rows.length > 300 ? " — 위에서 300개만 표시" : "");
+    var nb = fcls === "all" ? "" : " · 비교 기준: " + (per === 252 ? "1년" : per + "거래일") + " 수익률, 코스피 " + (ip.KOSPI == null ? "-" : F.pct(ip.KOSPI)) + " / 코스닥 " + (ip.KOSDAQ == null ? "-" : F.pct(ip.KOSDAQ)) + (per === 252 ? " · 1년은 업종 자료가 없어 업종 비교는 빠집니다" : "");
+    $("f-sum").textContent = rows.length.toLocaleString("ko-KR") + "종목 (" + ts(S.list.asof) + " 종가 기준)" + nb + (rows.length > 300 ? " — 위에서 300개만 표시" : "");
     function th(k, l, r) { return '<th class="' + (r ? "r" : "") + '"><button data-k="' + k + '">' + l + (so.k === k ? (so.dir < 0 ? " ▼" : " ▲") : "") + "</button></th>"; }
-    $("f-body").innerHTML = rows.length ? "<table><thead><tr>" + th("name", "종목") + "<th>업종</th>" + th("close", "종가", 1) + th("chg", "등락", 1) + th("type", "위치") + th("r20", "20일", 1) + th("r60", "60일", 1) + th("r120", "120일", 1) + th("rs", "60일 순위", 1) + th("val", "거래대금(억)", 1) + "</tr></thead><tbody>" +
-      rows.slice(0, 300).map(function (r) { return '<tr class="pick" data-c="' + r[0] + '"><td>' + esc(r[1]) + ' <small class="sub num">' + r[0] + "</small></td><td class=\"sub\">" + esc(r[2] === "ETF" ? "ETF" : (r[3] || "").slice(0, 14)) + '</td><td class="r num">' + Math.round(r[4]).toLocaleString("ko-KR") + '</td><td class="r num ' + cls(r[5]) + '">' + F.pct(r[5], 2) + "</td><td>" + typeBadge(r[7]) + '</td><td class="r num ' + cls(r[10][0]) + '">' + F.pct(r[10][0]) + '</td><td class="r num ' + cls(r[10][1]) + '">' + F.pct(r[10][1]) + '</td><td class="r num ' + cls(r[10][2]) + '">' + F.pct(r[10][2]) + '</td><td class="r num">' + (r[9][1] == null ? "-" : "상위 " + F.num(Math.max(0.1, 100 - r[9][1]), 0) + "%") + '</td><td class="r num">' + Math.round(r[8]).toLocaleString("ko-KR") + "</td></tr>"; }).join("") + "</tbody></table>" : '<div class="empty">조건에 맞는 종목이 없습니다. 조건을 하나씩 풀어 보세요.</div>';
+    $("f-body").innerHTML = rows.length ? "<table><thead><tr>" + th("name", "종목") + "<th>업종</th>" + th("close", "종가", 1) + th("chg", "등락", 1) + th("type", "위치") + th("r20", "20일", 1) + th("r60", "60일", 1) + th("r120", "120일", 1) + th("exm", (per === 252 ? "1년" : per + "일") + " 지수 대비", 1) + th("exs", (per === 252 ? "1년" : per + "일") + " 업종 대비", 1) + th("rs", "60일 순위", 1) + th("val", "거래대금(억)", 1) + "</tr></thead><tbody>" +
+      rows.slice(0, 300).map(function (r) { return '<tr class="pick" data-c="' + r[0] + '"><td>' + esc(r[1]) + ' <small class="sub num">' + r[0] + "</small></td><td class=\"sub\">" + esc(r[2] === "ETF" ? "ETF" : (r[3] || "").slice(0, 14)) + '</td><td class="r num">' + Math.round(r[4]).toLocaleString("ko-KR") + '</td><td class="r num ' + cls(r[5]) + '">' + F.pct(r[5], 2) + "</td><td>" + typeBadge(r[7]) + '</td><td class="r num ' + cls(r[10][0]) + '">' + F.pct(r[10][0]) + '</td><td class="r num ' + cls(r[10][1]) + '">' + F.pct(r[10][1]) + '</td><td class="r num ' + cls(r[10][2]) + '">' + F.pct(r[10][2]) + '</td><td class="r num ' + cls(exM(r)) + '">' + (exM(r) == null ? "-" : F.pct(exM(r)) + "p") + '</td><td class="r num ' + cls(exS(r)) + '">' + (exS(r) == null ? "-" : F.pct(exS(r)) + "p") + '</td><td class="r num">' + (r[9][1] == null ? "-" : "상위 " + F.num(Math.max(0.1, 100 - r[9][1]), 0) + "%") + '</td><td class="r num">' + Math.round(r[8]).toLocaleString("ko-KR") + "</td></tr>"; }).join("") + "</tbody></table>" : '<div class="empty">조건에 맞는 종목이 없습니다. 조건을 하나씩 풀어 보세요.</div>';
   }
 
   // ── 책 정리(암호로 잠금) ─────────────────────────
@@ -507,6 +528,10 @@
     $("c-stop").addEventListener("input", function () { $("c-stopsel").value = "x"; });
     seg("mk", function (v) { S.mk = v; renderMarket(); });
     seg("f-mk", function (v) { S.fmk = v; renderScreen(); });
+    function press(id, v) { [].forEach.call($(id).querySelectorAll("button"), function (x) { x.setAttribute("aria-pressed", x.dataset.v === String(v) ? "true" : "false"); }); }
+    seg("f-per", function (v) { S.fper = +v; if (S.fper === 252 && ["all", "mkt"].indexOf(S.fcls || "all") < 0) { S.fcls = "mkt"; press("f-cls", "mkt"); S.fsort = { k: "exm", dir: -1 }; } renderScreen(); });
+    seg("f-cls", function (v) { S.fcls = v; if (S.fper === 252 && ["all", "mkt"].indexOf(v) < 0) { S.fper = 60; press("f-per", 60); } if (v !== "all" && ["exm", "exs"].indexOf(S.fsort.k) < 0) S.fsort = { k: v === "sec" || v === "seconly" ? "exs" : "exm", dir: v === "weak" ? 1 : -1 }; renderScreen(); });
+    $("f-sec").addEventListener("change", renderScreen);
     $("f-val").addEventListener("change", renderScreen); $("f-rs").addEventListener("change", renderScreen);
     $("f-gate").addEventListener("click", function () { this.setAttribute("aria-pressed", this.getAttribute("aria-pressed") === "true" ? "false" : "true"); renderScreen(); });
     $("f-type").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; S.ftypes[b.dataset.k] = !S.ftypes[b.dataset.k]; b.setAttribute("aria-pressed", S.ftypes[b.dataset.k] ? "true" : "false"); renderScreen(); });
