@@ -54,7 +54,7 @@ h3{font-size:14px;font-weight:700;margin:0}
 .sub{color:var(--muted);font-size:12.5px}
 .note{color:var(--muted);font-size:12px;margin:10px 0 0;max-width:80ch}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+#f-sec{max-width:100%;min-width:0}.seg{max-width:100%;display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
 .seg button{border:0;background:transparent;padding:5px 11px;color:var(--muted);font-size:13px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12.5px;color:var(--muted)}
@@ -301,6 +301,13 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
         <label class="sub">60일 수익률 순위 <select id="f-rs"><option value="0">제한 없음</option><option value="50">상위 50%</option><option value="30">상위 30%</option><option value="20">상위 20%</option><option value="10">상위 10%</option></select></label>
         <button class="chip" id="f-gate" aria-pressed="false">3관문(60일 초과수익 양수 · 20일선 위 · 20억 이상)</button>
       </div>
+      <div class="row" style="margin-top:8px">
+        <span class="sub">상대강도 분류:</span>
+        <div class="seg" id="f-cls" role="group" aria-label="상대강도 분류"><button data-v="all" aria-pressed="true">전체</button><button data-v="mkt" aria-pressed="false">지수보다 강함</button><button data-v="sec" aria-pressed="false">업종보다 강함</button><button data-v="both" aria-pressed="false">둘 다 강함</button><button data-v="mktonly" aria-pressed="false">지수만 이김</button><button data-v="seconly" aria-pressed="false">업종만 이김</button><button data-v="weak" aria-pressed="false">둘 다 약함</button></div>
+        <div class="seg" id="f-per" role="group" aria-label="비교 기간"><button data-v="20" aria-pressed="false">20일</button><button data-v="60" aria-pressed="true">60일</button><button data-v="120" aria-pressed="false">120일</button><button data-v="252" aria-pressed="false">1년</button></div>
+        <select id="f-sec" aria-label="업종"></select>
+      </div>
+      <div class="sub" style="margin-top:6px">지수 대비 = 종목 수익률 − 소속 시장 지수 수익률(코스피 종목은 코스피, 코스닥 종목은 코스닥, ETF는 코스피). 업종 대비 = 종목 수익률 − 같은 업종 종목들의 수익률 중앙값. 0보다 크면 강한 것으로 봅니다(B2 12장).</div>
       <div class="row" id="f-type" style="margin-top:8px" role="group" aria-label="저자 유형"></div>
       <div class="sub" id="f-sum" style="margin-top:10px"></div>
       <div class="tw scroll" id="f-body" style="margin-top:8px"></div>
