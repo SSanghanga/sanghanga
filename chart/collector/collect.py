@@ -96,6 +96,58 @@ def ret(c, n):
     return c[-1] / c[-1 - n] - 1
 
 
+def mj_pattern(c, h, l, v, t, ix):
+    """명재종목: 크게 빠진 뒤 바닥을 다지며 1자로 횡보하는데 지수보다는 강한 자리.
+
+    조건(전부 충족)
+    - 1년 고점 대비 -30% 이하
+    - 최근 20일 종가 폭(최고 종가 ÷ 최저 종가 − 1) 15% 이하
+    - 20일선이 더 내려가지 않음(10일 전 대비 -1.5% 이상), 종가는 20일선 -4% 이내 또는 위
+    - 20일 수익률이 소속 지수보다 높음
+    - 최근 20일 가운데 18일 이상 거래됨(거래정지 제외)
+    반환 [점수, 20일 폭%, 횡보 일수, 20일 지수 대비%p, 60일 지수 대비%p, 1년 고점 대비%, 거래량 20일/60일, 저점 지킴 0·1]
+    """
+    n = len(c)
+    if n < 120 or not ix:
+        return None
+    if sum(1 for x in v[-20:] if x > 0) < 18:
+        return None
+    dd = c[-1] / max(h[-252:]) - 1
+    w = c[-20:]
+    rng = max(w) / min(w) - 1
+    m20, m20p = sum(c[-20:]) / 20, sum(c[-30:-10]) / 20
+    sl, pos = m20 / m20p - 1, c[-1] / m20 - 1
+
+    def ex(k):
+        if n <= k:
+            return None
+        a, b = ix.get(t[-1]), ix.get(t[-1 - k])
+        if not a or not b or c[-1 - k] <= 0:
+            return None
+        return (c[-1] / c[-1 - k] - 1) - (a / b - 1)
+    e20, e60 = ex(20), ex(60)
+    if e20 is None or not (dd <= -0.30 and rng <= 0.15 and sl >= -0.015 and pos >= -0.04 and e20 >= 0):
+        return None
+    # 횡보 일수: 오늘부터 거슬러 올라가며 종가 폭이 20% 안에 머문 거래일 수(최대 120)
+    hi = lo = c[-1]
+    base = 0
+    for x in reversed(c[-120:]):
+        hi, lo = max(hi, x), min(lo, x)
+        if hi / lo - 1 > 0.20:
+            break
+        base += 1
+    v60 = sum(v[-60:]) / 60
+    vr = (sum(v[-20:]) / 20) / v60 if v60 > 0 else None
+    hold = 1 if min(l[-10:]) > min(l[-60:]) else 0   # 60일 최저가가 최근 10일 안에 나오지 않았다
+    score = 30 * max(0.0, min(1.0, (0.15 - rng) / 0.10))
+    score += 20 * max(0.0, min(1.0, e20 / 0.15)) + (10 if (e60 or 0) > 0 else 0)
+    score += 10 * hold + (10 if sl >= 0 else 0)
+    score += 10 if (vr is not None and vr <= 0.8) else 5 if (vr is not None and vr <= 1.0) else 0
+    score += 10 if dd <= -0.5 else 5 if dd <= -0.4 else 0
+    return [round(score), round(rng * 100, 1), base, round(e20 * 100, 1), None if e60 is None else round(e60 * 100, 1),
+            round(dd * 100, 1), None if vr is None else round(vr, 2), hold]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -222,11 +274,20 @@ def main():
         r.append([x.get(20), x.get(60), x.get(120), x.get(252)])
         rr = live[r[0]]["ret"]
         r.append([None if rr[n] is None else round(rr[n] * 100, 1) for n in (20, 60, 120, 252)])
+    # 명재종목 판정(최신 거래일 자료가 있는 종목만)
+    imap = {sym: dict(zip(r["t"], r["c"])) for sym, r in index.items()}
+    n_mj = 0
+    for r in rows:
+        d, x = data[r[0]], live[r[0]]
+        m = mj_pattern(d["c"], d["h"], d["l"], d["v"], d["t"], imap.get("KOSDAQ" if x["mk"] == "KOSDAQ" else "KOSPI")) if x["cur"] else None
+        n_mj += 1 if m else 0
+        r.append(m)
+    LOG["notes"].append("명재종목 %d개" % n_mj)
     rows.sort(key=lambda r: -(r[8] or 0))
 
     with open(os.path.join(a.out, "list.json"), "w", encoding="utf-8") as f:
         json.dump({"asof": last_day, "updated": now.strftime("%Y-%m-%d %H:%M"),
-                   "cols": ["code", "name", "market", "sector", "close", "chg", "last", "type", "val20", "rs", "ret"],
+                   "cols": ["code", "name", "market", "sector", "close", "chg", "last", "type", "val20", "rs", "ret", "mj"],
                    "rows": rows}, f, ensure_ascii=False, separators=(",", ":"))
 
     # ── 시장 폭(B20·B60·B200) 추이: 최근 260거래일 ───────────────
