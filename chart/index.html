@@ -310,9 +310,10 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
       <div class="sub" style="margin-top:6px">지수 대비 = 종목 수익률 − 소속 시장 지수 수익률(코스피 종목은 코스피, 코스닥 종목은 코스닥, ETF는 코스피). 업종 대비 = 종목 수익률 − 같은 업종 종목들의 수익률 중앙값. 0보다 크면 강한 것으로 봅니다(B2 12장).</div>
       <div class="row" style="margin-top:8px">
         <span class="sub">내 분류:</span>
-        <button class="chip" id="f-mj" aria-pressed="false" style="cursor:pointer">명재종목 (바닥 다지며 1자 횡보 · 지수보다 강함)</button>
+        <button class="chip" id="f-mj" aria-pressed="false" style="cursor:pointer">명재종목 (바닥에서 변동성 수축 · 지수보다 강함)</button>
+        <button class="chip" id="f-mjflat" aria-pressed="true" style="cursor:pointer" hidden>1자 횡보만 (20일 종가 폭 15% 이하)</button>
       </div>
-      <div class="sub" id="f-mjnote" style="margin-top:6px" hidden>명재종목 = 현대차·스튜디오드래곤·엔터주가 급등하기 직전의 모양을 숫자로 옮긴 분류. ① 1년 고점 대비 −30% 이하 ② 최근 20일 종가 폭 15% 이하(1자 횡보) ③ 20일선이 더 내려가지 않고 종가가 그 근처 ④ 20일 수익률이 소속 지수보다 높음 — 네 가지를 모두 채운 종목만 남기고, 점수(횡보가 좁을수록 · 지수 대비 강할수록 · 저점을 지킬수록 · 거래가 마를수록 · 낙폭이 클수록 높음) 순으로 세웁니다. 책 기준으로는 바닥 반전·박스권 국면(B1 25~29장)과 상대강도(B2 12장)를 겹친 자리이고, 조건의 숫자는 이 화면이 정한 값입니다. 터지기 전 대기 목록일 뿐, 방아쇠는 거래량 실린 박스 상단 종가 돌파입니다.</div>
+      <div class="sub" id="f-mjnote" style="margin-top:6px" hidden>명재종목 = 현대차·스튜디오드래곤·JYP가 급등하기 직전에 공통으로 보인 모습을 두 책의 지표로 옮긴 분류. ① 볼린저 밴드폭이 최근 120일 하위 25%(B1 12장 변동성 수축) ② 볼린저밴드가 켈트너 채널 안(B1 13장 동시 수축) ③ ADX 25 이하(B1 6장 박스권) ④ 20일 수익률이 소속 지수보다 높음(B1 21장 · B2 12장 상대강도) ⑤ 1년 고점 대비 −30% 이하 — 다섯 가지를 모두 채운 종목입니다. 점수는 밴드폭이 좁을수록 · ADX가 낮을수록 · 지수 대비 강할수록 · 상대강도선이 60일 고점에 가까울수록 · 60일 저점을 지킬수록 높습니다. 수축은 방향을 알려 주지 않습니다(B1 26장). 방아쇠는 직전 20일 최고가(돈치안)를 거래량 실린 종가로 넘는 날이고, '20일 고가까지' 칸이 그 거리입니다. 밴드폭 하위 25% · −30% · 1자 횡보 15%는 이 화면이 정한 값입니다.</div>
       <div class="row" id="f-type" style="margin-top:8px" role="group" aria-label="저자 유형"></div>
       <div class="sub" id="f-sum" style="margin-top:10px"></div>
       <div class="tw scroll" id="f-body" style="margin-top:8px"></div>

@@ -96,27 +96,43 @@ def ret(c, n):
     return c[-1] / c[-1 - n] - 1
 
 
-def mj_pattern(c, h, l, v, t, ix):
-    """명재종목: 크게 빠진 뒤 바닥을 다지며 1자로 횡보하는데 지수보다는 강한 자리.
+def _rma(a, n):
+    """와일더식 평균(사이트 ind.js의 rma와 같은 계산)."""
+    out, prev, sm, cnt = [None] * len(a), None, 0.0, 0
+    for i, x in enumerate(a):
+        if x is None:
+            continue
+        if prev is None:
+            sm += x
+            cnt += 1
+            if cnt == n:
+                prev = sm / n
+                out[i] = prev
+        else:
+            prev = (prev * (n - 1) + x) / n
+            out[i] = prev
+    return out
 
-    조건(전부 충족)
-    - 1년 고점 대비 -30% 이하
-    - 최근 20일 종가 폭(최고 종가 ÷ 최저 종가 − 1) 15% 이하
-    - 20일선이 더 내려가지 않음(10일 전 대비 -1.5% 이상), 종가는 20일선 -4% 이내 또는 위
-    - 20일 수익률이 소속 지수보다 높음
-    - 최근 20일 가운데 18일 이상 거래됨(거래정지 제외)
-    반환 [점수, 20일 폭%, 횡보 일수, 20일 지수 대비%p, 60일 지수 대비%p, 1년 고점 대비%, 거래량 20일/60일, 저점 지킴 0·1]
+
+def mj_pattern(c, h, l, v, t, ix):
+    """명재종목: 크게 빠진 뒤 바닥에서 변동성이 말라붙은 채 횡보하는데 지수보다는 강한 자리.
+
+    두 책의 지표로 정의한다(계산식은 사이트 ind.js와 같다).
+    - 볼린저 밴드폭(20일·2배)이 최근 120일 가운데 하위 25%  … 지표로 판단한다 12장(수축 기준은 사이트 값)
+    - 볼린저밴드가 켈트너 채널(20일·ATR 2배) 안            … 13장 동시 수축
+    - ADX(14) 25 이하                                      … 6장 박스권(20 아래, 관례 20~25)
+    - 20일 수익률이 소속 지수보다 높음                      … 21장 · 차트로 결정한다 12장 상대강도
+    - 1년 고점 대비 -30% 이하(바닥권), 최근 20일 중 18일 이상 거래
+    반환 [점수, 밴드폭 백분위%, ADX, RSI, 20일 지수 대비%p, 60일 지수 대비%p, 20일 고가까지%, 1년 고점 대비%, 20일 종가 폭%, 저점 지킴 0·1]
     """
     n = len(c)
-    if n < 120 or not ix:
+    if n < 160 or not ix:
         return None
     if sum(1 for x in v[-20:] if x > 0) < 18:
         return None
     dd = c[-1] / max(h[-252:]) - 1
-    w = c[-20:]
-    rng = max(w) / min(w) - 1
-    m20, m20p = sum(c[-20:]) / 20, sum(c[-30:-10]) / 20
-    sl, pos = m20 / m20p - 1, c[-1] / m20 - 1
+    if dd > -0.30:
+        return None
 
     def ex(k):
         if n <= k:
@@ -126,26 +142,67 @@ def mj_pattern(c, h, l, v, t, ix):
             return None
         return (c[-1] / c[-1 - k] - 1) - (a / b - 1)
     e20, e60 = ex(20), ex(60)
-    if e20 is None or not (dd <= -0.30 and rng <= 0.15 and sl >= -0.015 and pos >= -0.04 and e20 >= 0):
+    if e20 is None or e20 <= 0:
         return None
-    # 횡보 일수: 오늘부터 거슬러 올라가며 종가 폭이 20% 안에 머문 거래일 수(최대 120)
-    hi = lo = c[-1]
-    base = 0
-    for x in reversed(c[-120:]):
-        hi, lo = max(hi, x), min(lo, x)
-        if hi / lo - 1 > 0.20:
-            break
-        base += 1
-    v60 = sum(v[-60:]) / 60
-    vr = (sum(v[-20:]) / 20) / v60 if v60 > 0 else None
-    hold = 1 if min(l[-10:]) > min(l[-60:]) else 0   # 60일 최저가가 최근 10일 안에 나오지 않았다
-    score = 30 * max(0.0, min(1.0, (0.15 - rng) / 0.10))
-    score += 20 * max(0.0, min(1.0, e20 / 0.15)) + (10 if (e60 or 0) > 0 else 0)
-    score += 10 * hold + (10 if sl >= 0 else 0)
-    score += 10 if (vr is not None and vr <= 0.8) else 5 if (vr is not None and vr <= 1.0) else 0
-    score += 10 if dd <= -0.5 else 5 if dd <= -0.4 else 0
-    return [round(score), round(rng * 100, 1), base, round(e20 * 100, 1), None if e60 is None else round(e60 * 100, 1),
-            round(dd * 100, 1), None if vr is None else round(vr, 2), hold]
+    # 볼린저 밴드폭과 120일 내 백분위
+    bw = []
+    for i in range(n - 120, n):
+        w = c[i - 19:i + 1]
+        m = sum(w) / 20
+        sd = (sum((x - m) ** 2 for x in w) / 20) ** 0.5
+        bw.append((4 * sd / m, m, sd))
+    cur, m20, sd20 = bw[-1]
+    bwq = sum(1 for x in bw if x[0] <= cur) / 120.0
+    if bwq > 0.25:
+        return None
+    # 와일더 지표는 최근 300봉으로 계산(값이 충분히 수렴한다)
+    k0 = max(0, n - 300)
+    C, H, Lo = c[k0:], h[k0:], l[k0:]
+    m_ = len(C)
+    tr, pdm, mdm = [None], [None], [None]
+    for i in range(1, m_):
+        tr.append(max(H[i] - Lo[i], abs(H[i] - C[i - 1]), abs(Lo[i] - C[i - 1])))
+        u, d = H[i] - H[i - 1], Lo[i - 1] - Lo[i]
+        pdm.append(u if (u > d and u > 0) else 0.0)
+        mdm.append(d if (d > u and d > 0) else 0.0)
+    a14, p14, q14 = _rma(tr, 14), _rma(pdm, 14), _rma(mdm, 14)
+    dx = []
+    for i in range(m_):
+        if not a14[i]:
+            dx.append(None)
+            continue
+        P, Q = 100 * p14[i] / a14[i], 100 * q14[i] / a14[i]
+        dx.append(0.0 if P + Q == 0 else 100 * abs(P - Q) / (P + Q))
+    adx = _rma(dx, 14)[-1]
+    if adx is None or adx > 25:
+        return None
+    # 켈트너(20일 지수평균 ± 2×ATR20) 안에 볼린저가 들어왔는가
+    atr20 = _rma(tr, 20)[-1]
+    kk, e = 2.0 / 21, sum(C[:20]) / 20
+    for x in C[20:]:
+        e = x * kk + e * (1 - kk)
+    if atr20 is None or not (m20 + 2 * sd20 < e + 2 * atr20 and m20 - 2 * sd20 > e - 2 * atr20):
+        return None
+    # RSI(14)
+    up, dn = [None], [None]
+    for i in range(1, m_):
+        x = C[i] - C[i - 1]
+        up.append(max(x, 0.0))
+        dn.append(max(-x, 0.0))
+    au, ad = _rma(up, 14)[-1], _rma(dn, 14)[-1]
+    rsi = 100.0 if not ad else 100 - 100 / (1 + au / ad)
+    # 상대강도선(종목 ÷ 지수)이 60일 고점의 5% 안인가
+    rs = [c[i] / ix[t[i]] for i in range(n - 60, n) if ix.get(t[i])]
+    rs_near = bool(rs) and rs[-1] >= max(rs) * 0.95
+    lows = l[-60:]
+    hold = 1 if (len(lows) - 1 - lows.index(min(lows))) >= 10 else 0   # 60일 최저가가 10거래일보다 전에 나왔다
+    trig = max(h[-21:-1]) / c[-1] - 1                                  # 돈치안: 오늘을 뺀 직전 20일 최고가까지
+    w = c[-20:]
+    rng = max(w) / min(w) - 1
+    score = 30 * (0.25 - bwq) / 0.25 + 20 * max(0.0, min(1.0, (25 - adx) / 10.0))
+    score += 20 * min(1.0, e20 / 0.15) + (10 if (e60 or 0) > 0 else 0) + (10 if rs_near else 0) + 10 * hold
+    return [round(score), round(bwq * 100), round(adx, 1), round(rsi, 1), round(e20 * 100, 1),
+            None if e60 is None else round(e60 * 100, 1), round(trig * 100, 1), round(dd * 100, 1), round(rng * 100, 1), hold]
 
 
 def main():
