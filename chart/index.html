@@ -183,6 +183,7 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
       <a href="#stock" data-tab="stock">종목 판독</a>
       <a href="#market" data-tab="market">시장</a>
       <a href="#screen" data-tab="screen">후보 찾기</a>
+      <a href="#mj" data-tab="mj">명재종목</a>
       <a href="#notes" data-tab="notes">책 정리</a>
       <a class="ext" href="../etf/index.html">ETF 모니터</a>
     </nav>
@@ -293,7 +294,7 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
   <!-- 후보 찾기 -->
   <div id="v-screen" hidden>
     <section class="panel">
-      <h2>후보 찾기</h2>
+      <h2 id="f-title">후보 찾기</h2>
       <div class="sub">시장 → 상대강도 → 세 평균선 위치 순으로 좁히는 깔때기(B2 14장 · B1 21장). 목록은 후보일 뿐이고, 종목을 눌러 판독 화면에서 손절선과 수량까지 확인합니다.</div>
       <div class="row" style="margin-top:12px">
         <div class="seg" id="f-mk" role="group" aria-label="시장"><button data-v="ALL" aria-pressed="false">전체</button><button data-v="KOSPI" aria-pressed="true">코스피</button><button data-v="KOSDAQ" aria-pressed="false">코스닥</button><button data-v="ETF" aria-pressed="false">ETF</button></div>
@@ -308,7 +309,7 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
         <select id="f-sec" aria-label="업종"></select>
       </div>
       <div class="sub" style="margin-top:6px">지수 대비 = 종목 수익률 − 소속 시장 지수 수익률(코스피 종목은 코스피, 코스닥 종목은 코스닥, ETF는 코스피). 업종 대비 = 종목 수익률 − 같은 업종 종목들의 수익률 중앙값. 0보다 크면 강한 것으로 봅니다(B2 12장).</div>
-      <div class="row" style="margin-top:8px">
+      <div class="row" id="f-mjrow" style="margin-top:8px">
         <span class="sub">내 분류:</span>
         <button class="chip" id="f-mj" aria-pressed="false" style="cursor:pointer">명재종목 (바닥에서 변동성 수축 · 지수보다 강함)</button>
         <button class="chip" id="f-mjflat" aria-pressed="true" style="cursor:pointer" hidden>1자 횡보만 (20일 종가 폭 15% 이하)</button>
@@ -352,9 +353,9 @@ footer{color:var(--muted);font-size:12px;margin-top:22px;max-width:80ch}
 </main>
 
 <script src="lib/lightweight-charts.js"></script>
-<script src="js/ind.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/engine2.js"></script>
-<script src="js/app.js"></script>
+<script src="js/ind.js?v=20261228b"></script>
+<script src="js/engine.js?v=20261228b"></script>
+<script src="js/engine2.js?v=20261228b"></script>
+<script src="js/app.js?v=20261228b"></script>
 </body>
 </html>

@@ -29,15 +29,29 @@
     var t = E.TYPES[key]; return '<span class="ty ' + (t.code.length === 1 ? t.code : "") + '" title="' + esc(t.desc) + '">' + esc(t.code) + "</span>";
   }
 
+  // ── 명재종목 보기 켜고 끄기(탭 '명재종목'과 후보 찾기의 버튼이 함께 쓴다) ──
+  function press(id, v) { [].forEach.call($(id).querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", b.dataset.v === v ? "true" : "false"); }); }
+  function setMj(on) {
+    if (!!S.fmj === on) return;
+    S.fmj = on; $("f-mj").setAttribute("aria-pressed", on ? "true" : "false");
+    if (on) { S.fmjPrev = { mk: S.fmk, val: $("f-val").value, sort: S.fsort }; S.fmk = "ALL"; press("f-mk", "ALL"); if (+$("f-val").value > 10) $("f-val").value = "10"; S.fsort = { k: "mjs", dir: -1 }; }
+    else { var q = S.fmjPrev || {}; if (q.mk) { S.fmk = q.mk; press("f-mk", q.mk); } if (q.val != null) $("f-val").value = q.val; S.fsort = q.sort && q.sort.k.indexOf("mj") !== 0 ? q.sort : { k: "val", dir: -1 }; }
+  }
+
   // ── 화면 전환 ─────────────────────────────────────
   function route() {
     var h = location.hash.replace("#", "") || "stock", tab = h;
     if (/^s-/.test(h)) { tab = "stock"; var code = h.slice(2); if (!S.cur || S.cur.code !== code) loadStock(code); }
-    if (["stock", "market", "screen", "notes"].indexOf(tab) < 0) tab = "stock";
-    ["stock", "market", "screen", "notes"].forEach(function (t) { $("v-" + t).hidden = t !== tab; });
+    if (["stock", "market", "screen", "mj", "notes"].indexOf(tab) < 0) tab = "stock";
+    var view = tab === "mj" ? "screen" : tab;
+    ["stock", "market", "screen", "notes"].forEach(function (t) { $("v-" + t).hidden = t !== view; });
     [].forEach.call(document.querySelectorAll(".tabs a[data-tab]"), function (a) { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     if (tab === "market") renderMarket();
-    if (tab === "screen") renderScreen();
+    if (tab === "screen" || tab === "mj") {
+      setMj(tab === "mj");
+      $("f-title").textContent = tab === "mj" ? "명재종목" : "후보 찾기";
+      renderScreen();
+    }
     if (tab === "notes") initNotes();
     if (tab === "stock" && !/^s-/.test(h) && !S.cur && S.list) { var last = store.get("recent", []); loadStock(last[0] || "005930"); }
   }
@@ -544,12 +558,7 @@
     $("f-sec").addEventListener("change", renderScreen);
     $("f-val").addEventListener("change", renderScreen); $("f-rs").addEventListener("change", renderScreen);
     $("f-gate").addEventListener("click", function () { this.setAttribute("aria-pressed", this.getAttribute("aria-pressed") === "true" ? "false" : "true"); renderScreen(); });
-    $("f-mj").addEventListener("click", function () {
-      S.fmj = !S.fmj; this.setAttribute("aria-pressed", S.fmj ? "true" : "false");
-      if (S.fmj) { S.fmjPrev = { mk: S.fmk, val: $("f-val").value, sort: S.fsort }; S.fmk = "ALL"; press("f-mk", "ALL"); if (+$("f-val").value > 10) $("f-val").value = "10"; S.fsort = { k: "mjs", dir: -1 }; }
-      else { var q = S.fmjPrev || {}; if (q.mk) { S.fmk = q.mk; press("f-mk", q.mk); } if (q.val != null) $("f-val").value = q.val; S.fsort = q.sort && q.sort.k.indexOf("mj") !== 0 ? q.sort : { k: "val", dir: -1 }; }
-      renderScreen();
-    });
+    $("f-mj").addEventListener("click", function () { location.hash = S.fmj ? "#screen" : "#mj"; });
     $("f-mjflat").addEventListener("click", function () { this.setAttribute("aria-pressed", this.getAttribute("aria-pressed") === "true" ? "false" : "true"); renderScreen(); });
     $("f-type").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; S.ftypes[b.dataset.k] = !S.ftypes[b.dataset.k]; b.setAttribute("aria-pressed", S.ftypes[b.dataset.k] ? "true" : "false"); renderScreen(); });
     $("f-body").addEventListener("click", function (e) { var b = e.target.closest("th button"); if (b) { var k = b.dataset.k; S.fsort = { k: k, dir: S.fsort.k === k ? -S.fsort.dir : (k === "name" ? 1 : -1) }; renderScreen(); return; } var tr = e.target.closest("tr.pick"); if (tr) location.hash = "s-" + tr.dataset.c; });
