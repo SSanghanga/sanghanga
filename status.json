@@ -1,21 +1,64 @@
 {
- "errors": [
-  "KoAct 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0163Y0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "TIME 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0162Y0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "DS 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0220B0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "TIGER 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0204S0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "PLUS 코스닥150 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0166N0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "MIDAS 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0191B0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "TIME 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=385720 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "KoAct 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0193G0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "IBK 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0208N0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "KODEX 200 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=494890 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "1Q 200 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=451060 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "MIDAS 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=403790 -> <urlopen error [Errno -3] Temporary failure in name resolution>"
- ],
+ "errors": [],
  "notes": [
-  "KIND 종목코드 2776개"
+  "KIND 종목코드 2776개",
+  "종목 등락률 570/570개",
+  "관심 종목: 국내 주식형 ETF 448종 중 이번 실행 430종 확인, 기준일 누적 미확인 18종, 기준일 2026-12-29, 지투지바이오 21곳, 메디포스트 2곳, HD건설기계 79곳, 현대오토에버 93곳, 하나투어 29곳, 하이비젼시스템 4곳, 카나프테라퓨틱스 5곳, NAVER 126곳, 비에이치 19곳, 세아제강지주 51곳"
  ],
- "ok": false,
- "ranAt": "2026-12-29T23:18:28Z"
+ "ok": true,
+ "asOf": {
+  "kosdaq": "2026-12-29",
+  "kospi": "2026-12-29"
+ },
+ "etfs": {
+  "KoAct 코스닥": [
+   "2026-12-29",
+   76
+  ],
+  "TIME 코스닥": [
+   "2026-12-29",
+   60
+  ],
+  "DS 코스닥": [
+   "2026-12-29",
+   53
+  ],
+  "TIGER 코스닥": [
+   "2026-12-29",
+   71
+  ],
+  "PLUS 코스닥150": [
+   "2026-12-29",
+   68
+  ],
+  "MIDAS 코스닥": [
+   "2026-12-29",
+   60
+  ],
+  "TIME 코스피": [
+   "2026-12-29",
+   47
+  ],
+  "KoAct 코스피": [
+   "2026-12-29",
+   52
+  ],
+  "IBK 코스피": [
+   "2026-12-29",
+   74
+  ],
+  "KODEX 200": [
+   "2026-12-29",
+   184
+  ],
+  "1Q 200": [
+   "2026-12-29",
+   200
+  ],
+  "MIDAS 코스피": [
+   "2026-12-29",
+   330
+  ]
+ },
+ "ranAt": "2026-12-29T23:42:29Z"
 }
