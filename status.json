@@ -1,7 +1,5 @@
 {
- "errors": [
-  "KoAct 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0193G0 -> <urlopen error [Errno 104] Connection reset by peer>"
- ],
+ "errors": [],
  "notes": [
   "KIND 종목코드 2776개",
   "종목 등락률 571/571개",
@@ -62,5 +60,5 @@
    333
   ]
  },
- "ranAt": "2026-12-29T04:39:54Z"
+ "ranAt": "2026-12-29T04:58:13Z"
 }
