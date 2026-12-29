@@ -1,65 +1,21 @@
 {
  "errors": [
-  "KIND 종목코드 실패: https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13 -> HTTP Error 403: Forbidden"
+  "KoAct 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0163Y0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "TIME 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0162Y0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "DS 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0220B0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "TIGER 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0204S0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "PLUS 코스닥150 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0166N0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "MIDAS 코스닥 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0191B0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "TIME 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=385720 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "KoAct 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0193G0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "IBK 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=0208N0 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "KODEX 200 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=494890 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "1Q 200 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=451060 -> <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "MIDAS 코스피 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=403790 -> <urlopen error [Errno -3] Temporary failure in name resolution>"
  ],
  "notes": [
-  "종목 등락률 571/571개",
-  "관심 종목: 국내 주식형 ETF 448종 중 이번 실행 0종 확인, 기준일 누적 미확인 0종, 기준일 2026-12-28, 지투지바이오 21곳, 메디포스트 2곳, HD건설기계 81곳, 현대오토에버 97곳, 하나투어 30곳, 하이비젼시스템 4곳, 카나프테라퓨틱스 5곳, NAVER 129곳, 비에이치 19곳, 세아제강지주 52곳"
+  "KIND 종목코드 2776개"
  ],
- "ok": true,
- "asOf": {
-  "kosdaq": "2026-12-28",
-  "kospi": "2026-12-28"
- },
- "etfs": {
-  "KoAct 코스닥": [
-   "2026-12-28",
-   76
-  ],
-  "TIME 코스닥": [
-   "2026-12-28",
-   60
-  ],
-  "DS 코스닥": [
-   "2026-12-28",
-   52
-  ],
-  "TIGER 코스닥": [
-   "2026-12-28",
-   72
-  ],
-  "PLUS 코스닥150": [
-   "2026-12-28",
-   68
-  ],
-  "MIDAS 코스닥": [
-   "2026-12-28",
-   60
-  ],
-  "TIME 코스피": [
-   "2026-12-28",
-   47
-  ],
-  "KoAct 코스피": [
-   "2026-12-28",
-   52
-  ],
-  "IBK 코스피": [
-   "2026-12-28",
-   73
-  ],
-  "KODEX 200": [
-   "2026-12-28",
-   184
-  ],
-  "1Q 200": [
-   "2026-12-28",
-   201
-  ],
-  "MIDAS 코스피": [
-   "2026-12-28",
-   333
-  ]
- },
- "ranAt": "2026-12-29T09:31:33Z"
+ "ok": false,
+ "ranAt": "2026-12-29T23:18:28Z"
 }
