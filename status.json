@@ -1,5 +1,7 @@
 {
- "errors": [],
+ "errors": [
+  "KODEX 200 수집 실패: https://navercomp.wisereport.co.kr/v2/ETF/index.aspx?cmp_cd=494890 -> <urlopen error [Errno 104] Connection reset by peer>"
+ ],
  "notes": [
   "KIND 종목코드 2776개",
   "종목 등락률 572/572개",
@@ -60,5 +62,5 @@
    330
   ]
  },
- "ranAt": "2026-12-31T17:29:01Z"
+ "ranAt": "2026-12-31T22:52:57Z"
 }
